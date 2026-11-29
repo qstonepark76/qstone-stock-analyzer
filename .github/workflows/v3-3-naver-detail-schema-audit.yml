@@ -1,0 +1,28 @@
+name: Q Stone Park inspect actual Naver detail table schemas
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-naver-detail-schema-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-naver-detail-evidence
+          run-id: 46271306654
+          github-token: ${{ github.token }}
+          path: detail
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-naver-consensus-detail-evidence
+          run-id: 46272361796
+          github-token: ${{ github.token }}
+          path: consensus
+      - run: python scripts/leading_naver_schema_audit.py
