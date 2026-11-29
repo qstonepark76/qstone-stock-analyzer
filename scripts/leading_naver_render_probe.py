@@ -12,7 +12,7 @@ async def main():
     async with async_playwright() as pw:
         browser=await pw.chromium.launch()
         page=await browser.new_page()
-        for ticker in ("005930","000660","035420"):
+        for ticker in ("005930",):
             for kind,path in (("indicators","c1040001.aspx"),("financial","c1030001.aspx"),("overview","c1010001.aspx"),("consensus","c1050001.aspx"),("industry","c1060001.aspx")):
                 seen=[];denied=[]
                 def observe(r):
@@ -34,7 +34,7 @@ async def main():
                             item["annual_tables"]=sum(any(re.search(r"20\\d{2}[./-]\\d{2}",c) for r in t["rows"] for c in r) for t in tables)
                             item["table_count"]=len(tables)
                     else:item["blocked_or_redirect"]=True
-                except Exception as e:item["error"]=type(e).__name__
+                except Exception as e:item["error"]=type(e).__name__;item["error_detail"]=str(e)[:500]
                 finally:page.remove_listener("response",observe)
                 item["requests"]=seen[:150];item["denied"]=denied
                 results.append(item)
