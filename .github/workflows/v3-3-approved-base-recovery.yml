@@ -1,0 +1,43 @@
+name: Q Stone Park approved base policy and annual sales recovery
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-approved-base-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: net-revision-recovery-evidence
+          run-id: 46369238059
+          github-token: ${{ github.token }}
+          path: net
+      - uses: actions/download-artifact@v4
+        with:
+          name: naver-consensus-expanded-score-evidence
+          run-id: 46277083820
+          github-token: ${{ github.token }}
+          path: expanded
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: base
+      - run: python -u scripts/leading_base_approved_recovery.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: approved-base-recovery-evidence
+          path: audit-approved-base/
+          retention-days: 30
