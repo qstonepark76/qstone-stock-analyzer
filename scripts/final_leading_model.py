@@ -78,9 +78,9 @@ def curve(k,v):
     q=clip((v-lo)/(hi-lo))
     return 1-q if k=="overheat" else q
 
-def percentile(v,values,lower=False):
+def percentile(v,values,lower=False,min_peers=None):
     n=len(values)
-    if n<MIN_PEERS: return None
+    if n<(MIN_PEERS if min_peers is None else min_peers): return None
     q=(sum(x<v for x in values)+0.5*sum(x==v for x in values))/n
     return 1-q if lower else q
 
@@ -146,32 +146,51 @@ def score_groups(row,rows,weights,asof,leading=False):
                                 return True
                             code=str(row.get("industry_code") or "")
                             other=str(p.get("industry_code") or "")
+                            if level=="wics":return bool(row.get("wics_code") and row.get("wics_code")==p.get("wics_code"))
                             if level=="parent":return code.isdigit() and other.isdigit() and len(code)>=2 and len(other)>=2 and code[:2]==other[:2]
                             return bool(code and other==code)
                         return True
                     peers=[p["metrics"][k]["value"] for p in rows if comparable(p)]
                     n=len(peers)
                     peer_level="exact"
-                    if n<MIN_PEERS and row.get("simplified_industry_policy") and factor in {"industry_relative","valuation"} and not specialist:
-                        peers=[p["metrics"][k]["value"] for p in rows if comparable(p,"parent")]
-                        n=len(peers);peer_level="KSIC_2digit"
-                    q=percentile(o["value"],peers,lower)
+                    if row.get("staged_peer_policy") and factor in {"industry_relative","valuation"}:
+                        levels=["exact"] if specialist else ["exact","wics","parent"]
+                        for level in levels:
+                            vals=[p["metrics"][k]["value"] for p in rows if comparable(p,level)]
+                            if len(vals)>=3:
+                                peers=vals;n=len(vals);peer_level=level
+                                q=percentile(o["value"],vals,lower,5 if n>=5 else 3)
+                                break
+                    else:
+                        if n<MIN_PEERS and row.get("simplified_industry_policy") and factor in {"industry_relative","valuation"} and not specialist:
+                            peers=[p["metrics"][k]["value"] for p in rows if comparable(p,"parent")]
+                            n=len(peers);peer_level="KSIC_2digit"
+                        q=percentile(o["value"],peers,lower)
                 status="산출" if q is not None else "비교대상 부족"
+            policy_zero=False
+            if row.get("outlook_zero_policy") and not leading and factor=="outlook" and k in {"rating","upside","target_revision"}:
+                if not valid:
+                    q=0;policy_zero=True;status="자료 미확보: 정책 0점"
+                elif k=="target_revision" and o["value"]==0:
+                    q=0;status="목표주가 변경 없음: 0점"
+                elif k=="upside" and o["value"]<=0:
+                    q=0;status="상승여력 없음: 0점"
             pts=round(w*q,6) if q is not None else None
             if pts is not None:
                 earned+=pts
-                covered+=w
+                if not policy_zero:covered+=w
             detail[k]={"factor":factor,"weight":w,"points":pts,"status":status,
                        "value":o["value"] if valid else None,
                        "source_ref":o.get("source_ref") if valid else None,
-                       "peer_count":n,"peer_level":peer_level,
+                       "peer_count":n,"peer_level":peer_level,"policy_zero":policy_zero,
                        "forecast_source_kind":policy["source_kind"] if valid and policy else None,
                        "forecast_confidence":policy["confidence"] if valid and policy else None}
-    complete=covered==100 and not row.get("excluded") and (leading or not specialist or model in SPECIAL_RELATIVE)
+    policy_weight=sum(z["weight"] for z in detail.values() if z.get("policy_zero"))
+    complete=covered+policy_weight==100 and not row.get("excluded") and (leading or not specialist or model in SPECIAL_RELATIVE)
     # A partial subtotal is NOT an estimate of the full score.
     return {"score":round(earned,2) if complete else None,
             "observed_points":round(earned,2) if covered else None,
-            "coverage_pct":covered,"complete":complete,"detail":detail}
+            "coverage_pct":covered,"policy_coverage_pct":covered+policy_weight,"policy_zero_weight":policy_weight,"complete":complete,"detail":detail}
 
 def evaluate(payload):
     asof=day(payload.get("asof"))
@@ -179,6 +198,8 @@ def evaluate(payload):
     rows=payload["stocks"]
     if payload.get("industry_policy")=="simplified_v1":
         rows=[{**r,"simplified_industry_policy":True} for r in rows]
+    if payload.get("staged_peer_policy") or payload.get("outlook_zero_policy"):
+        rows=[{**r,"staged_peer_policy":bool(payload.get("staged_peer_policy")),"outlook_zero_policy":bool(payload.get("outlook_zero_policy"))} for r in rows]
     if len({r["ticker"] for r in rows})!=len(rows): raise ValueError("Duplicate tickers")
     peers=payload.get("comparison_peers",[])
     if any(not p.get("peer_only") for p in peers): raise ValueError("Comparison-only designation required")
