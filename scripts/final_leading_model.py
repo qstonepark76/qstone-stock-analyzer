@@ -12,6 +12,8 @@ from forecast_score_policy import choose_forecast,forecast_fraction,FACTORS as F
 VERSION = "3.3-final-leading-candidate"
 SIMPLIFIED_SPECIAL={"bank_group":{"nim_pct":4,"cet1_pct":3,"npl_pct":3},"life_insurance":{"kics_pct":4,"csm_growth_pct":3,"investment_yield_pct":3},"nonlife_insurance":{"kics_pct":4,"combined_ratio_pct":3,"investment_yield_pct":3},"securities":{"ncr_pct":4,"regulatory_leverage_pct":3,"cir_pct":3},"card_capital":{"adjusted_capital_pct":4,"delinquency_pct":3,"credit_cost_pct":3}}
 APPROVED_SPECIAL_V2={"bank_group":{"net_interest_assets_pct":4,"cet1_pct":3,"npl_pct":3},"life_insurance":{"kics_pct":6,"insurance_service_margin_pct":4},"nonlife_insurance":{"kics_pct":5,"insurance_service_margin_pct":3,"investment_yield_pct":2},"securities":{"ncr_pct":6,"regulatory_leverage_pct":4},"card_capital":{"adjusted_capital_pct":5,"delinquency_pct":5}}
+APPROVED_INDUSTRIAL_V3={"operating_return_on_assets":3,"asset_turnover":3,"cash_assets_return_pct":2,"margin_stability":2}
+APPROVED_STABILITY_V3={"bank_group":("bis_total_capital_pct",False),"life_insurance":("impaired_asset_pct",True),"nonlife_insurance":("impaired_asset_pct",True),"securities":("liquidity_pct",False),"card_capital":("krw_liquidity_pct",False)}
 SIMPLIFIED_INDUSTRIAL={"operating_return_on_assets":3,"asset_turnover":3,"cash_conversion":2,"margin_stability":2}
 BASE = {
     "financial": {"roe":5,"roa":3,"margin":4,"stability":4,"cash":4},
@@ -89,7 +91,9 @@ def group_weights(row):
     w={f:dict(m) for f,m in BASE.items()}
     # Specialist alternatives are separate, never compared to industrial ratios.
     model=row.get("financial_model")
-    if row.get("approved_special_v2") and model in APPROVED_SPECIAL_V2:
+    if row.get("approved_industrial_v3") and model in (None,"operating_holding"):
+        w["industry_relative"]=dict(APPROVED_INDUSTRIAL_V3)
+    elif row.get("approved_special_v2") and model in APPROVED_SPECIAL_V2:
         w["industry_relative"]=dict(APPROVED_SPECIAL_V2[model])
     elif row.get("simplified_industry_policy") and model in (None,"operating_holding",*SIMPLIFIED_SPECIAL):
         w["industry_relative"]=dict(SIMPLIFIED_SPECIAL.get(model,SIMPLIFIED_INDUSTRIAL))
@@ -123,8 +127,10 @@ def score_groups(row,rows,weights,asof,leading=False):
             if valid and k in {"rating","upward_broker_share","overheat"}:
                 valid=(0<=o["value"]<=3 if k=="rating" else
                        0<=o["value"]<=100 if k=="upward_broker_share" else o["value"]>=0)
+            if valid and row.get("approved_industrial_v3") and specialist and not leading and factor=="financial" and k=="stability":
+                valid=model in APPROVED_STABILITY_V3 and (o.get("metric_id"),o.get("lower_better"))==APPROVED_STABILITY_V3[model]
             if valid and specialist and not leading and factor=="financial" and k in {"stability","cash"}:
-                valid=bool(o.get("metric_id") and o["metric_id"] not in (set(SPECIAL_RELATIVE.get(model,()))|set(APPROVED_SPECIAL_V2.get(model,{})) if row.get("approved_special_v2") else SPECIAL_RELATIVE.get(model,()))
+                valid=bool(o.get("metric_id") and o["metric_id"] not in (set(APPROVED_SPECIAL_V2.get(model,{})) if row.get("approved_special_v2") else SPECIAL_RELATIVE.get(model,()))
                            and isinstance(o.get("lower_better"),bool))
             if valid and k in {"momentum_5d","momentum_20d","momentum_60d","trading_value","volatility_20d",
                                "foreign_5d","foreign_20d","foreign_60d","institution_5d","institution_20d",
@@ -199,8 +205,8 @@ def evaluate(payload):
     asof=day(payload.get("asof"))
     if not asof: raise ValueError("Invalid asof")
     rows=payload["stocks"]
-    if payload.get("industry_policy") in ("simplified_v1","simplified_v2"):
-        rows=[{**r,"simplified_industry_policy":True,"approved_special_v2":payload.get("industry_policy")=="simplified_v2"} for r in rows]
+    if payload.get("industry_policy") in ("simplified_v1","simplified_v2","simplified_v3"):
+        rows=[{**r,"simplified_industry_policy":True,"approved_special_v2":payload.get("industry_policy") in ("simplified_v2","simplified_v3"),"approved_industrial_v3":payload.get("industry_policy")=="simplified_v3"} for r in rows]
     if payload.get("staged_peer_policy") or payload.get("outlook_zero_policy"):
         rows=[{**r,"staged_peer_policy":bool(payload.get("staged_peer_policy")),"outlook_zero_policy":bool(payload.get("outlook_zero_policy"))} for r in rows]
     if len({r["ticker"] for r in rows})!=len(rows): raise ValueError("Duplicate tickers")
@@ -221,7 +227,7 @@ def evaluate(payload):
         def val(r):return r[key]["score"] if key in ("base","leading") else r[key]
         return [r["ticker"] for r in sorted((r for r in results if not r["excluded"] and val(r) is not None),
                     key=lambda r:(-val(r),r["ticker"]))[:n]]
-    return {"model_version":VERSION+("-simplified-v2" if payload.get("industry_policy")=="simplified_v2" else "-simplified-v1" if payload.get("industry_policy")=="simplified_v1" else ""),"asof":asof.isoformat(),"candidate_only":True,
+    return {"model_version":VERSION+("-simplified-v3" if payload.get("industry_policy")=="simplified_v3" else "-simplified-v2" if payload.get("industry_policy")=="simplified_v2" else "-simplified-v1" if payload.get("industry_policy")=="simplified_v1" else ""),"asof":asof.isoformat(),"candidate_only":True,
             "base_weights":{f:sum(m.values()) for f,m in BASE.items()},
             "leading_weights":{f:sum(m.values()) for f,m in LEADING.items()},
             "records":results,"base_top15":rank("base",15),"leading_top10":rank("leading",10),
