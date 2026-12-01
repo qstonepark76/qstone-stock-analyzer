@@ -30,7 +30,7 @@ jobs:
           github-token: ${{ github.token }}
           path: observations
       - run: python -m py_compile scripts/v33_official_readiness.py scripts/v33_forward_performance.py
-      - run: python -m unittest discover -s tests -p test_v33_official_forward.py -v
+      - run: python -m unittest discover -s tests -p 'test_v33_official*.py' -v
       - run: python -u scripts/v33_official_readiness.py
       - uses: actions/upload-artifact@v4
         with:
@@ -38,3 +38,28 @@ jobs:
           path: audit-official-readiness/
           retention-days: 30
   # Historical inventory is preserved in prior artifacts; no longer a release gate.
+  fresh_market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_fresh_market.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          path: audit-fresh-evaluation/
+          retention-days: 30
