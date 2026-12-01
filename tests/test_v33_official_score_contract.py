@@ -11,6 +11,10 @@ class ContractTests(unittest.TestCase):
     def test_actual_zero(self):
         d=aggregate({"rating":{"weight":2,"points":0},"other":{"weight":98,"points":70}})
         self.assertEqual(d["coverage"],100);self.assertEqual(d["score"],70)
+    def test_recovered_policy_metadata(self):
+        z=normalize_slot("target_revision",{"weight":2,"points":1.3,"policy_zero":False,"policy_points":0})
+        self.assertEqual(z["points"],1.3);self.assertIsNone(z["policy_points"])
+        with self.assertRaises(ValueError):normalize_slot("target_revision",{"weight":2,"points":1.3,"policy_zero":False,"policy_points":1})
     def test_missing(self):
         d=aggregate({"rating":{"weight":2,"points":None},"other":{"weight":98,"points":70}})
         self.assertEqual(d["policy_coverage"],98);self.assertIsNone(d["policy_score"])
