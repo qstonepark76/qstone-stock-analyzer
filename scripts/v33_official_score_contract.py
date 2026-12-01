@@ -17,7 +17,9 @@ def normalize_slot(k,z):
         s.update(points=None,policy_zero=True,policy_points=0)
     else:
         if p is not None and (not finite(p) or not 0<=p<=s["weight"]+1e-6):raise ValueError("invalid points: "+k)
-        if s.get("policy_points") is not None:raise ValueError("unexpected policy points: "+k)
+        # A recovered real observation supersedes the older zero marker. Only
+        # an explicit zero on an approved outlook slot may be removed.
+        if s.get("policy_points") is not None and not (k in POLICY_SLOTS and finite(p) and finite(s["policy_points"]) and s["policy_points"]==0):raise ValueError("unexpected policy points: "+k)
         s.update(policy_zero=False,policy_points=None)
     return s
 def aggregate(detail):
