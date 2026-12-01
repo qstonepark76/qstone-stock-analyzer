@@ -61,7 +61,7 @@ def main():
                 corp=corpmap.get(t)
             except (requests.RequestException,ValueError,RuntimeError,KeyError):counts["corp_map_error"]+=1
         if not corp:return None
-        code={3:"11014",4:"11011"}[q]
+        code={1:"11013",2:"11012",3:"11014",4:"11011"}[q]
         p=(pd/"source-rows" if peer else Path("replay-source/source-rows"))/(t+".json")
         prior=Path("prior/recovered-prior")/(t+".json")
         raw=read(p) if q==4 and y==year and p.exists() else read(prior) if q==4 and y==year-1 and not peer and prior.exists() else None
@@ -88,8 +88,8 @@ def main():
         if not raw:return None
         a=select(raw,field)
         if not account_check([a]):return None
-        cur=number(a,"thstrm_amount" if q==4 else "thstrm_add_amount")
-        prev=number(a,"frmtrm_amount" if q==4 else "frmtrm_add_amount")
+        cur=number(a,"thstrm_amount" if q in (1,4) else "thstrm_add_amount")
+        prev=number(a,"frmtrm_amount" if q==4 else "frmtrm_q_amount" if q==1 else "frmtrm_add_amount")
         if not finite(cur):return None
         return {"current":cur,"previous":prev,"prior2":number(a,"bfefrmtrm_amount") if q==4 else None,"id":a["account_id"].replace("ifrs-full_","").replace("ifrs_",""),"currency":a["currency"],"receipt":str(a["rcept_no"])}
     def same(*xs):return all(xs) and len({(x["id"],x["currency"]) for x in xs})==1
@@ -120,6 +120,20 @@ def main():
                 if op and op["currency"]==a["currency"] and all(finite(x) for x in (a["current"],a["previous"],op["current"],op["previous"])) and min(a["current"],a["previous"])>0:
                     v=[100*op["current"]/a["current"],100*op["previous"]/a["previous"]]
                     put(t,"margin_two_year",pstdev(v),[a["receipt"],op["receipt"]],"two separate annual operating margins; confidence 0.85",{"period":f"{year}-12","margins":v})
+        if "margin_stability" in ks and m in (None,"operating_holding") and "margin_two_year" not in values[t]:
+            # Rebuild two equal fiscal windows from reported annual and YTD filings.
+            # No fabricated Q4; use actual annual minus Q3 cumulative.
+            margins=[];refs=[];signatures=[]
+            for y in (year-1,year):
+                sales=[val(t,y,q,"sales") for q in (1,2,3,4)]
+                ops=[val(t,y,q,"op") for q in (1,2,3,4)]
+                if not same(*sales) or not same(*ops) or sales[0]["currency"]!=ops[0]["currency"]:break
+                sa=[z["current"] for z in sales];op=[z["current"] for z in ops]
+                if not all(sa[i]>sa[i-1] for i in range(1,4)) or sa[0]<=0:break
+                signatures.append((sales[0]["id"],ops[0]["id"],sales[0]["currency"]))
+                margins.append(100*op[-1]/sa[-1]);refs.extend(z["receipt"] for z in sales+ops)
+            if len(margins)==2 and len(set(signatures))==1:
+                put(t,"margin_two_year",pstdev(margins),refs,"eight quarterly actual periods aggregated into two fiscal years; confidence 0.85",{"period":f"{year}-12","margins":margins})
         if "sales_cagr" in ks and stage=="ttm":
             end=ttm(t,year+1)
             if end:
@@ -168,6 +182,17 @@ def main():
                     break
                 if not missing(t,f,slot):break
             if missing(t,f,slot):gaps[slot]+=1
+    # Upper industry pool proposal only: a shared KSIC prefix is not an
+    # economic-similarity proof. Record the candidate for explicit review.
+    parent_review={}
+    for t in needed_targets:
+        if not missing(t,"leading","industry_earnings_revision"):continue
+        m,scope,gs=group(t);c=str(allrows[t].get("industry_code") or "")
+        if not c.isdigit() or len(c)<3:continue
+        pool={p:v["sales_acceleration"] for p,v in values.items() if "sales_acceleration" in v and group(p)[:2]==(m,scope) and str(allrows[p].get("industry_code") or "").startswith(c[:2])}
+        if len(pool)>=5:parent_review[t]={"peer_tickers":sorted(pool),"peer_wics":{p:wr.get(p,{}).get("wics") for p in pool},"reason":"business mix and cyclical exposure review required; not scored"}
+    write(OUT/"parent_review.json",parent_review)
+    counts["parent_review_candidates"]=len(parent_review)
     summarize_rows(rows)
     result={"before":before,"after":report(rows),"details":slots_report(rows),"added":dict(added),"counts":dict(counts),"remaining":dict(gaps),"official_integrated":False,"note":"Annual/TTM derived alternatives; exact WICS/KSIC and same model/scope. Parent industry similarity not inferred from broad code. No cross-source corroboration."}
     write(OUT/"summary.json",result);write(OUT/"candidates.json",rows);write(OUT/"evidence.json",values)
