@@ -1,0 +1,65 @@
+name: Q Stone Park leading follow-up coverage
+on:
+  pull_request:
+    branches: [v3-3-industry-relative-model]
+    paths: ['.github/workflows/v3-3-leading-followup.yml', 'scripts/leading_followup_recovery.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qstone-leading-followup
+  cancel-in-progress: true
+jobs:
+  followup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-alternatives-quarterly
+          run-id: 46587402775
+          github-token: ${{ github.token }}
+          path: quarterly
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-kis-outlook
+          run-id: 46576742583
+          github-token: ${{ github.token }}
+          path: kis
+      - run: python -m py_compile scripts/leading_followup_recovery.py
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/leading_followup_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leading-followup-evidence
+          path: audit-leading-followup/
+          retention-days: 30
