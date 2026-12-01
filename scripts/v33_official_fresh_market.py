@@ -34,6 +34,7 @@ def main():
     if chosen:
         top=sorted(rows.values(),key=lambda r:(-r["market_cap"],r["ticker"]))[:300]
         write(OUT/"raw_market_top300.json",top)
+        write(OUT/"raw_market_all.json",list(rows.values()))
         result["top300_count"]=len(top);result["kosdaq_count"]=sum(r["market"]=="KOSDAQ" for r in top)
         result["security_type_present"]=sum(bool(r.get("security_type")) for r in top)
         try:result["kospi"]=get_krx_kospi_day(chosen)
