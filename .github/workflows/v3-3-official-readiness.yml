@@ -1,0 +1,63 @@
+name: Q Stone Park v3.3 official recommendation readiness
+on:
+  pull_request:
+    branches: [v3-3-final-leading-score]
+    paths: ['scripts/v33_official_*.py', 'tests/test_v33_official*.py', '.github/workflows/v3-3-official-readiness.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  model_contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - run: python -m py_compile scripts/v33_official_readiness.py
+      - run: python -u scripts/v33_official_readiness.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-model-readiness
+          path: audit-official-readiness/
+          retention-days: 30
+  historical_inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_historical_inventory.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-historical-inventory
+          path: audit-official-history/
+          retention-days: 30
