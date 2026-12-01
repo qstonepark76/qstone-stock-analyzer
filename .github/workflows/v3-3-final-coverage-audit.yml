@@ -1,0 +1,76 @@
+name: Q Stone Park final margin and industry leading coverage candidate audit
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-final-coverage-audit.yml', 'scripts/leading_final_coverage_audit.py']
+  pull_request:
+    branches: [v3-3-industry-relative-model]
+    paths: ['.github/workflows/v3-3-final-coverage-audit.yml', 'scripts/leading_final_coverage_audit.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - run: python -m unittest discover -s tests -p test_leading_industry_margin_recovery.py -v
+      - run: python scripts/leading_per_policy_a.py --selftest
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-classification-v4-evidence
+          run-id: 46551306909
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-recovery-experiment-evidence
+          run-id: 46461123558
+          github-token: ${{ github.token }}
+          path: leading
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: prior
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_final_coverage_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-margin-industry-coverage-evidence
+          path: audit-industry-consensus/
+          retention-days: 30
