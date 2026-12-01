@@ -1,0 +1,51 @@
+name: Q Stone Park approved industry earnings C and targeted D expansion
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-industry-consensus-cd.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-classification-v4-evidence
+          run-id: 46551306909
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-recovery-experiment-evidence
+          run-id: 46461123558
+          github-token: ${{ github.token }}
+          path: leading
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - run: python -u scripts/leading_industry_consensus_cd.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: industry-consensus-c-evidence
+          path: audit-industry-consensus/
+          retention-days: 30
+      - run: python -u scripts/leading_industry_consensus_cd.py fresh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: industry-consensus-d-evidence
+          path: audit-industry-consensus/
+          retention-days: 30
