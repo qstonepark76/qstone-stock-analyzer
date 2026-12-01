@@ -63,11 +63,12 @@ def main():
         if all(actual(z) for f in ("base","leading") for z in r[f]["detail"].values()):
             complete["combined"]+=1
             candidate_scores["combined"].append((.6*sum(z["points"] for z in r["base"]["detail"].values())+.4*sum(z["points"] for z in r["leading"]["detail"].values()),t,r.get("name")))
-    distributions={}
+    contract_breakdown=Counter((x["family"],x.get("slot") or ",".join(x.get("missing",[]))+" -> "+",".join(x.get("extra",[])),x.get("reason","slot_set_mismatch")) for x in issues)
+    distributions={
     for k,v in candidate_scores.items():
         x=sorted(a[0] for a in v);n=len(x)
         distributions[k]={"count":n,"min":x[0],"median":(x[(n-1)//2]+x[n//2])/2,"max":x[-1],"absolute_bands":{str(b):sum(z>=b for z in x) for b in (60,70,80,90)}}
-    result={"frozen_run":46667454733,"asof":cutoff.isoformat(),"count":len(rows),"complete_candidate_counts":dict(complete),"contract_issues":issues,"archived_identity_issues":identity,"counts":dict(counts),"date_eligibility":{k:dict(v) for k,v in time.items()},"date_by_slot":{k:dict(v) for k,v in slots.items()},"score_distribution":distributions,"official_recommendation_ready":False,"official_rank_count":0,"blocking":["direct KRX legal security identity and historical listing scope audit","common-date raw observation and publication dates","same-date recompute of approved alternative metrics","historical full-model vintages and adjusted-return backtest","grade thresholds not approved"],"note":"Candidate ledger is not a point-in-time score engine output. Date and slot contract audit only; no official rank promoted."}
+    result={"frozen_run":46667454733,"asof":cutoff.isoformat(),"count":len(rows),"complete_candidate_counts":dict(complete),"contract_issues":issues,"contract_breakdown":[{"family":f,"slot":k,"reason":why,"count":n} for (f,k,why),n in contract_breakdown.most_common()],"archived_identity_issues":identity,"counts":dict(counts),"date_eligibility":{k:dict(v) for k,v in time.items()},"date_by_slot":{k:dict(v) for k,v in slots.items()},"score_distribution":distributions,"official_recommendation_ready":False,"official_rank_count":0,"historical_backtest_required_for_release":False,"forward_tracking_required":True,"blocking":["direct KRX legal security identity and historical listing scope audit","common-date raw observation and publication dates","same-date recompute of approved alternative metrics","grade thresholds not approved","prospective tracking integration not yet verified"],"note":"Candidate ledger is not a point-in-time score engine output. Date and slot contract audit only; no official rank promoted."}
     write(OUT/"summary.json",result)
     print("OFFICIAL READINESS SUMMARY",json.dumps({**result,"date_by_slot":"see artifact","contract_issues":len(issues),"archived_identity_issues":len(identity)},ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
