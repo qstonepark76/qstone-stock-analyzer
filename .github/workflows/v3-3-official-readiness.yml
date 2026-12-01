@@ -40,7 +40,7 @@ jobs:
   # Historical inventory is preserved in prior artifacts; no longer a release gate.
   fresh_market:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,8 +58,22 @@ jobs:
       - env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
         run: python -u scripts/v33_official_fresh_market.py
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_security_master.py
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_market_window.py
+      - env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: v33-official-fresh-market
-          path: audit-fresh-evaluation/
+          path: |
+            audit-fresh-evaluation/
+            fresh-market-input/calendar_audit.json
+            audit-fresh-kis/
           retention-days: 30
