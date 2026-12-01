@@ -32,7 +32,11 @@ def main():
             rows={**parts["KOSPI"],**parts["KOSDAQ"]};chosen=d;break
     result={"retrieved_at":datetime.now(KST).isoformat(),"requested_latest_date":end.isoformat(),"asof":chosen.isoformat() if chosen else None,"market_rows":len(rows),"counts":dict(counts),"official_ranking":False,"status":"raw_market_collected" if chosen else "market_missing","blocking":["current security type and exclusion rules","61-session adjusted prices and KIS flows","dated fundamental and broker observations","approved alternative and peer recompute"]}
     if chosen:
-        top=sorted(rows.values(),key=lambda r:(-r["market_cap"],r["ticker"]))[:300]
+        combined=sorted(rows.values(),key=lambda r:(-r["market_cap"],r["ticker"]))[:300]
+        top=sorted((r for r in rows.values() if r["market"]=="KOSPI"),key=lambda r:(-r["market_cap"],r["ticker"]))[:300]
+        write(OUT/"combined_market_diagnostic_top300.json",combined)
+        result["combined_market_diagnostic_kosdaq_count"]=sum(r["market"]=="KOSDAQ" for r in combined)
+        result["evaluation_scope"]="existing KOSPI top300 before exclusions; combined market diagnostic only"
         write(OUT/"raw_market_top300.json",top)
         write(OUT/"raw_market_all.json",list(rows.values()))
         result["top300_count"]=len(top);result["kosdaq_count"]=sum(r["market"]=="KOSDAQ" for r in top)
