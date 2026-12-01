@@ -1,4 +1,5 @@
 """Approved alternatives: evidence-only audit, never modifies operating ranks."""
+import json
 from collections import Counter,defaultdict
 from pathlib import Path
 from datetime import date
