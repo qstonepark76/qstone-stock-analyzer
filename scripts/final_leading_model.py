@@ -91,7 +91,9 @@ def group_weights(row):
     w={f:dict(m) for f,m in BASE.items()}
     # Specialist alternatives are separate, never compared to industrial ratios.
     model=row.get("financial_model")
-    if row.get("approved_industrial_v3") and model in (None,"operating_holding"):
+    if row.get("approved_industrial_v3") and model=="direct_bank":
+        w["industry_relative"]=dict(APPROVED_SPECIAL_V2["bank_group"])
+    elif row.get("approved_industrial_v3") and model in (None,"operating_holding"):
         w["industry_relative"]=dict(APPROVED_INDUSTRIAL_V3)
     elif row.get("approved_special_v2") and model in APPROVED_SPECIAL_V2:
         w["industry_relative"]=dict(APPROVED_SPECIAL_V2[model])
@@ -128,7 +130,7 @@ def score_groups(row,rows,weights,asof,leading=False):
                 valid=(0<=o["value"]<=3 if k=="rating" else
                        0<=o["value"]<=100 if k=="upward_broker_share" else o["value"]>=0)
             if valid and row.get("approved_industrial_v3") and specialist and not leading and factor=="financial" and k=="stability":
-                valid=model in APPROVED_STABILITY_V3 and (o.get("metric_id"),o.get("lower_better"))==APPROVED_STABILITY_V3[model]
+                valid=(o.get("metric_id"),o.get("lower_better"))==( ("bis_total_capital_pct",False) if model=="direct_bank" else APPROVED_STABILITY_V3.get(model))
             if valid and specialist and not leading and factor=="financial" and k in {"stability","cash"}:
                 valid=bool(o.get("metric_id") and o["metric_id"] not in (set(APPROVED_SPECIAL_V2.get(model,{})) if row.get("approved_special_v2") else SPECIAL_RELATIVE.get(model,()))
                            and isinstance(o.get("lower_better"),bool))
@@ -151,7 +153,7 @@ def score_groups(row,rows,weights,asof,leading=False):
                         if x.get("asof")!=o.get("asof") or x.get("metric_id")!=o.get("metric_id"): return False
                         if factor in PEER_FACTORS and p.get("financial_model")!=row.get("financial_model"): return False
                         if factor in {"valuation","industry_relative"}:
-                            if factor=="industry_relative" and row.get("financial_model") in SPECIAL_RELATIVE:
+                            if factor=="industry_relative" and (row.get("financial_model") in SPECIAL_RELATIVE or (row.get("approved_industrial_v3") and model=="direct_bank")):
                                 return True
                             code=str(row.get("industry_code") or "")
                             other=str(p.get("industry_code") or "")
@@ -195,7 +197,7 @@ def score_groups(row,rows,weights,asof,leading=False):
                        "forecast_source_kind":policy["source_kind"] if valid and policy else None,
                        "forecast_confidence":policy["confidence"] if valid and policy else None}
     policy_weight=sum(z["weight"] for z in detail.values() if z.get("policy_zero"))
-    complete=covered+policy_weight==100 and not row.get("excluded") and (leading or not specialist or model in SPECIAL_RELATIVE)
+    complete=covered+policy_weight==100 and not row.get("excluded") and (leading or not specialist or model in SPECIAL_RELATIVE or (row.get("approved_industrial_v3") and model=="direct_bank"))
     # A partial subtotal is NOT an estimate of the full score.
     return {"score":round(earned,2) if complete else None,
             "observed_points":round(earned,2) if covered else None,
