@@ -64,7 +64,7 @@ def main():
             complete["combined"]+=1
             candidate_scores["combined"].append((.6*sum(z["points"] for z in r["base"]["detail"].values())+.4*sum(z["points"] for z in r["leading"]["detail"].values()),t,r.get("name")))
     contract_breakdown=Counter((x["family"],x.get("slot") or ",".join(x.get("missing",[]))+" -> "+",".join(x.get("extra",[])),x.get("reason","slot_set_mismatch")) for x in issues)
-    distributions={
+    distributions={}
     for k,v in candidate_scores.items():
         x=sorted(a[0] for a in v);n=len(x)
         distributions[k]={"count":n,"min":x[0],"median":(x[(n-1)//2]+x[n//2])/2,"max":x[-1],"absolute_bands":{str(b):sum(z>=b for z in x) for b in (60,70,80,90)}}
