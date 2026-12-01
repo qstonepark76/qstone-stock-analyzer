@@ -7,7 +7,7 @@ from pathlib import Path
 from datetime import date,datetime,timezone,timedelta
 from collections import Counter
 from statistics import mean
-from final_leading_model import score_groups,finite
+from final_leading_model import score_groups,finite,percentile,curve,LOWER,CURVES
 from v33_official_readiness import expected
 from v33_official_score_contract import aggregate,combine,FAMILIES
 OUT=Path("audit-fresh-integrated")
@@ -31,7 +31,7 @@ def main():
         for f,items in market["records"][t].items():
             if f not in ("flow","price"):continue
             for k,v in items.items():
-                if finite(v):row["metrics"][k]={"value":v,"asof":asof,"available_on":asof,"retrieved_at":retrieved,"verified":True,"basis":"KIS exact session "+k,"source_ref":"KIS exact-session fresh market "+t}
+                if finite(v):row.setdefault("market_metrics",{})[k]={"value":v,"asof":asof,"available_on":retrieved[:10],"retrieved_at":retrieved,"verified":True,"basis":"KIS exact session "+k,"source_ref":"KIS exact-session fresh market "+t}
         rows.append(row)
     results=[]
     for r in rows:
@@ -41,7 +41,12 @@ def main():
             w=expected(r.get("financial_model"),f)
             z=score_groups(r,rows,w,d,f=="leading")["detail"]
             for k,x in z.items():
-                if finite(x.get("points")) and not x.get("policy_zero"):
+                market_obs=r.get("market_metrics",{}).get(k)
+                if market_obs is not None:
+                    vals=[p["market_metrics"][k]["value"] for p in rows if k in p.get("market_metrics",{})]
+                    q=curve(k,market_obs["value"]) if k in CURVES else percentile(market_obs["value"],vals,k in LOWER)
+                    if q is not None:x.update(points=round(x["weight"]*q,6),status="fresh KIS raw recompute",source_ref=market_obs["source_ref"],evidence=market_obs)
+                elif finite(x.get("points")) and not x.get("policy_zero"):
                     x["evidence"]=r["metrics"][k]
             detail[f]=aggregate(z)
         results.append({"ticker":r["ticker"],"name":r["name"],**detail,"combined":combine(detail["base"],detail["leading"])})
