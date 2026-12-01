@@ -33,16 +33,20 @@ def main():
     needprice={t for t,g in gaps.items() if "industry_relative_return" in g["leading"]}
     per_groups={(wics.get(t),models[t]) for t in needper if wics.get(t)}
     price_groups={wics.get(t) for t in needprice if wics.get(t)}
-    per_ids=sorted(needper|{t for t in by if (wics.get(t),models.get(t)) in per_groups})
+    per_ids=sorted(needper)+sorted({t for t in by if (wics.get(t),models.get(t)) in per_groups}-needper)
     peer_ids=sorted(t for t in by if t not in targets and wics.get(t) in price_groups)
     key=os.getenv("KIS_APP_KEY","").strip();secret=os.getenv("KIS_APP_SECRET","").strip()
     if not key or not secret:raise RuntimeError("Missing KIS credentials")
-    token=kis_access_token(key,secret);headers={"authorization":"Bearer "+token,"appkey":key,"appsecret":secret,"custtype":"P"}
-    counts=Counter()
+    token=os.getenv("QSTONE_KIS_SESSION_TOKEN","").strip() or kis_access_token(key,secret);headers={"authorization":"Bearer "+token,"appkey":key,"appsecret":secret,"custtype":"P"}
+    counts=Counter();stopped=False
     def get(path,tr,t,extra=None):
-        if not re.fullmatch(r"[0-9A-Z]{6}",t):return {}
+        nonlocal stopped
+        if stopped or not re.fullmatch(r"[0-9A-Z]{6}",t):return {}
         try:
-            r=kis_request_with_retry(HOST+path,headers=dict(headers,tr_id=tr),params={"FID_COND_MRKT_DIV_CODE":"J","FID_INPUT_ISCD":t,**(extra or {})}).json()
+            import requests
+            response=requests.get(HOST+path,headers=dict(headers,tr_id=tr),params={"FID_COND_MRKT_DIV_CODE":"J","FID_INPUT_ISCD":t,**(extra or {})},timeout=(5,20),allow_redirects=False)
+            if response.status_code in (401,403,429):stopped=True;counts["http_"+str(response.status_code)]+=1;return {}
+            response.raise_for_status();r=response.json()
             if str(r.get("rt_cd"))!="0":counts["provider_error"]+=1;return {}
             return r
         except Exception as e:counts[type(e).__name__]+=1;return {}
@@ -53,7 +57,7 @@ def main():
     snap={};tz=timezone(timedelta(hours=9));day=datetime.now(tz).date().isoformat()
     for t in per_ids[:467]:
         r=get("inquire-price","FHKST01010100",t).get("output",{})
-        if not isinstance(r,dict) or str(r.get("stck_shrn_iscd",""))!=t:continue
+        if not isinstance(r,dict) or not r or (r.get("stck_shrn_iscd") and str(r["stck_shrn_iscd"])!=t):continue
         per,eps,px=map(number,(r.get("per"),r.get("eps"),r.get("stck_prpr")))
         if datetime.now(tz).date().isoformat()!=day:break
         if not finite(px) or px<=0:continue
