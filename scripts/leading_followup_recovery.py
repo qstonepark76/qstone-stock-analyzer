@@ -90,8 +90,12 @@ def main():
                     diffs=[a["value"]-c["value"],b["value"]-a["value"]]
                     z={**e,"value":100*sum(1 if v>0 else .5 if v==0 else 0 for v in diffs)/2,"ttm_q1":c,"source_ref":e["source_ref"]+"; "+c["source_ref"]}
                     if add(l["forecast_persistence"],8*z["value"]/100,z,"TTM realized improvement persistence"):added["forecast_persistence"]+=1
-        # Seasonal actual surprise against Q3 prior-year + Q1/Q2 year-on-year increments
-        # is already covered by prior quarterly run. Do not invent a value if missing.
+            if missing(r,"earnings_surprise"):
+                expected=b["previous"]+a["current"]-a["previous"]
+                v=sym(b["current"],expected)
+                if finite(v):
+                    z={**e,"value":v,"benchmark":expected,"actual":b["current"],"basis":"TTM year-over-year improvement carried forward from prior quarter; not analyst surprise"}
+                    if add(l["earnings_surprise"],6*score(v,40),z,"seasonal TTM realized trend deviation"):added["earnings_surprise"]+=1
     # Narrow same official industry code is stronger than a parent prefix.
     # Parent group evidence remains conditional until economic similarity reviewed.
     def code(t):
@@ -102,6 +106,15 @@ def main():
         a=z.get("acceleration",{});c=code(t)
         if c and finite(a.get("value")) and a.get("date")==cutoff.isoformat() and a.get("scope") in ("CFS","OFS"):
             g=(c,models.get(t),a["scope"]);industry[g][t]=a["value"];parent[(c[:2],*g[1:])][t]=a["value"]
+    price_pools=defaultdict(dict);stamp=cutoff.strftime("%Y%m%d")
+    days=sorted(p.stem for p in Path("data/index_history").glob("*.json") if p.stem.isdigit() and p.stem<=stamp)[-21:];bench=None
+    if len(days)==21 and days[-1]==stamp:
+        a,b=[read("data/index_history/"+x+".json").get("close") for x in (days[0],days[-1])]
+        if finite(a) and finite(b) and min(a,b)>0:bench=100*(b/a-1)
+    for x in obs["stocks"]+obs.get("comparison_peers",[]):
+        t=x["ticker"];c=str(x.get("industry_code") or "");z=x.get("metrics",{}).get("momentum_20d",{})
+        if c.isdigit() and len(c)>=3 and not x.get("excluded") and z.get("verified") is True and z.get("asof")==cutoff.isoformat() and finite(z.get("value")):
+            price_pools[(c,models.get(t,x.get("financial_model")))][t]=z["value"]
     for r in rows:
         t=r["ticker"];l=r["leading"]["detail"];c=code(t);scope=md.get(t,{}).get("scope")
         if c and missing(r,"industry_earnings_revision"):
@@ -110,6 +123,11 @@ def main():
                 v=median(pool.values());e={"value":v,"peer_tickers":sorted(pool),"date":cutoff.isoformat(),"scope":scope,"source_ref":"DART quarterly growth acceleration; identical approved KSIC code and financial model"}
                 if add(l["industry_earnings_revision"],7*score(v,40),e,"same KSIC industry actual earnings acceleration"):added["industry_earnings_revision"]+=1
             elif len(parent[(c[:2],models[t],scope)])>=5:conditional[t]["parent_earnings"]="economic similarity review required"
+        if missing(r,"industry_relative_return") and c and bench is not None:
+            pool=price_pools[(c,models[t])]
+            if len(pool)>=5:
+                v=median(pool.values())-bench;e={"value":v,"date":cutoff.isoformat(),"peer_tickers":sorted(pool),"source_ref":"same approved KSIC code, verified 20-session adjusted returns and frozen KOSPI"}
+                if add(l["industry_relative_return"],8*curve("industry_relative_return",v),e,"same KSIC industry relative price"):added["industry_relative_return"]+=1
         if missing(r,"industry_relative_return") and r.get("parent_price_conditional_candidate"):
             conditional[t]["parent_price"]=r["parent_price_conditional_candidate"]
     # Target prices: same broker, date window and corporate action adjustment.
