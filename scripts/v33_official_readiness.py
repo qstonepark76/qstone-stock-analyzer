@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import date
 from collections import Counter,defaultdict
 from final_leading_model import BASE,APPROVED_SPECIAL_V2,APPROVED_INDUSTRIAL_V3,finite
+from v33_official_score_contract import normalize_rows,rank_and_grade,normalize_slot,FAMILIES
 OUT=Path("audit-official-readiness")
 def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
 def write(p,v):Path(p).write_text(json.dumps(v,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf-8")
@@ -51,7 +52,8 @@ def main():
             for k,z in d.items():
                 if (z["factor"],z["weight"])!=contract.get(k):issues.append({"ticker":t,"family":f,"slot":k,"reason":"factor_or_weight_mismatch"})
                 if z.get("points") is not None and (not finite(z["points"]) or not 0<=z["points"]<=z["weight"]+1e-6):issues.append({"ticker":t,"family":f,"slot":k,"reason":"invalid_points"})
-                if z.get("policy_zero") and z.get("points")!=0:issues.append({"ticker":t,"family":f,"slot":k,"reason":"invalid_policy_zero"})
+                try:normalize_slot(k,z)
+                except ValueError:issues.append({"ticker":t,"family":f,"slot":k,"reason":"invalid_policy_representation"})
                 if not actual(z):continue
                 counts["actual_slots"]+=1
                 if z.get("alternative_metric"):counts["alternative_slots"]+=1
@@ -68,7 +70,20 @@ def main():
     for k,v in candidate_scores.items():
         x=sorted(a[0] for a in v);n=len(x)
         distributions[k]={"count":n,"min":x[0],"median":(x[(n-1)//2]+x[n//2])/2,"max":x[-1],"absolute_bands":{str(b):sum(z>=b for z in x) for b in (60,70,80,90)}}
-    result={"frozen_run":46667454733,"asof":cutoff.isoformat(),"count":len(rows),"complete_candidate_counts":dict(complete),"contract_issues":issues,"contract_breakdown":[{"family":f,"slot":k,"reason":why,"count":n} for (f,k,why),n in contract_breakdown.most_common()],"archived_identity_issues":identity,"counts":dict(counts),"date_eligibility":{k:dict(v) for k,v in time.items()},"date_by_slot":{k:dict(v) for k,v in slots.items()},"score_distribution":distributions,"official_recommendation_ready":False,"official_rank_count":0,"historical_backtest_required_for_release":False,"forward_tracking_required":True,"blocking":["direct KRX legal security identity and historical listing scope audit","common-date raw observation and publication dates","same-date recompute of approved alternative metrics","grade thresholds not approved","prospective tracking integration not yet verified"],"note":"Candidate ledger is not a point-in-time score engine output. Date and slot contract audit only; no official rank promoted."}
+    normalized=normalize_rows(rows)
+    normalized_count=sum(z.get("policy_zero",False) for r in normalized for f in ("base","leading") for z in r[f]["detail"].values())
+    assert normalized_count==143
+    assert [sum(r[f]["coverage"]==100 for r in normalized) for f in FAMILIES]==[198,208,184]
+    n=len(normalized)
+    averages={f:{k:sum(r[f][k] for r in normalized)/n for k in ("coverage","policy_coverage")} for f in FAMILIES}
+    for f,a,p in (("base",95.07241379310345,96.05862068965517),("leading",96.34137931034483,96.34137931034483),("combined",95.58,96.17172413793104)):
+        assert abs(averages[f]["coverage"]-a)<1e-7 and abs(averages[f]["policy_coverage"]-p)<1e-7
+    grades={f:rank_and_grade(normalized,f) for f in FAMILIES}
+    for f in FAMILIES:
+        prior=sorted(candidate_scores[f],key=lambda x:(-x[0],x[1]));assert [(x[1],x[0]) for x in prior]==[(x["ticker"],x["score"]) for x in grades[f]]
+    grade_counts={f:dict(Counter(x["grade"] for x in rr)) for f,rr in grades.items()}
+    write(OUT/"candidate_grade_preview.json",{"official_ranking":False,"asof":cutoff.isoformat(),"records":grades})
+    result={"policy_zero_normalized":normalized_count,"coverage_after_normalization":averages,"grade_C_candidate_distribution":grade_counts,"grade_C_policy_approved":True,"frozen_run":46667454733,"asof":cutoff.isoformat(),"count":len(rows),"complete_candidate_counts":dict(complete),"contract_issues":issues,"contract_breakdown":[{"family":f,"slot":k,"reason":why,"count":n} for (f,k,why),n in contract_breakdown.most_common()],"archived_identity_issues":identity,"counts":dict(counts),"date_eligibility":{k:dict(v) for k,v in time.items()},"date_by_slot":{k:dict(v) for k,v in slots.items()},"score_distribution":distributions,"official_recommendation_ready":False,"official_rank_count":0,"historical_backtest_required_for_release":False,"fresh_evaluation_required":True,"candidate_grade_only":True,"forward_tracking_required":True,"blocking":["current security identity and listing scope confirmation","common-date raw observation and publication dates","same-date recompute of approved alternative metrics","prospective tracking integration not yet verified"],"note":"Candidate ledger is not a point-in-time score engine output. Date and slot contract audit only; no official rank promoted."}
     write(OUT/"summary.json",result)
     print("OFFICIAL READINESS SUMMARY",json.dumps({**result,"date_by_slot":"see artifact","contract_issues":len(issues),"archived_identity_issues":len(identity)},ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
