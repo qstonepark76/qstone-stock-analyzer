@@ -68,6 +68,8 @@ def main():
         m=(pm if peer else md).get(t,{});corp=m.get("corp_code")
         p=(pd/"source-rows" if peer else Path("replay-source/source-rows"))/(t+".json")
         raw=read(p) if y==year and p.exists() else None
+        prior=Path("prior/recovered-prior")/(t+".json")
+        if y==year-1 and not peer and prior.exists():raw=read(prior)
         def valid(raw):
             if not source_check(raw,y,scope):return False
             d=receipt_day(str(raw[0]["rcept_no"]))
@@ -134,6 +136,17 @@ def main():
     for t in sorted(peers):
         r=peers[t];gs=g(t,r.get("financial_model"),"CFS",r)
         if any(x in need[k] for x in gs for k in need) and len(values[t])<3:collect(t,True)
+    # Exact three annual windows reconstructed from 12 reported quarters.
+    qpath=Path("quarterly/quarterly_margin_candidates.json")
+    if qpath.exists():
+        for t,z in read(qpath).items():
+            if t not in ids or models[t] not in ORDINARY or z.get("scope")!=md.get(t,{}).get("scope") or z.get("period")!=f"{year}-12" or not finite(z.get("value")):continue
+            if len(z.get("annual_margins",[]))!=3 or not all(finite(v) for v in z["annual_margins"]):continue
+            if abs(pstdev(z["annual_margins"])-z["value"])>1e-8:continue
+            if "margin_stability" not in values[t]:
+                values[t]["margin_stability"]={**z,"date":cutoff.isoformat(),"basis":"three annual operating margins reconstructed from 12 actual quarters"}
+                for key in g(t,models[t],z["scope"],by[t]):pools["margin_stability",key][t]=z["value"]
+                counts["quarterly_margin_reconstructed"]+=1
     for r in rows:
         t=r["ticker"];b=r["base"]["detail"];m=models[t];gs=g(t,m,md.get(t,{}).get("scope"),by[t])
         for slot,order in (("earnings_value",("per","ev_ebitda","psr")),("sales_cagr",("three_year_cagr","two_year_cagr")),("margin_stability",("margin_stability",)),("net_interest_assets_pct",("net_interest_assets_pct",))):
