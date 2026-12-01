@@ -3,6 +3,9 @@ on:
   push:
     branches: [v3-3-dashboard-design]
     paths: ['v33-dashboard.html', 'scripts/build_v33_dashboard_preview.py', '.github/workflows/v3-3-dashboard-preview.yml']
+  pull_request:
+    branches: [v3-3-final-leading-score]
+    paths: ['v33-dashboard.html', 'scripts/build_v33_dashboard_preview.py', '.github/workflows/v3-3-dashboard-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
