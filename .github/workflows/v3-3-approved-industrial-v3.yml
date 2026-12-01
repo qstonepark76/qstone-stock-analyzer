@@ -1,0 +1,70 @@
+name: Q Stone Park approved ordinary company and stability model v3
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-approved-industrial-v3.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - run: python -m unittest discover -s tests -p test_approved_industrial_v3.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-special-v2-evidence
+          run-id: 46381402525
+          github-token: ${{ github.token }}
+          path: special
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-financial-simplified-evidence
+          run-id: 45656114003
+          github-token: ${{ github.token }}
+          path: classify
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-financial-expanded-source
+          run-id: 45657812226
+          github-token: ${{ github.token }}
+          path: expanded
+      - run: python -u scripts/leading_approved_industrial_v3.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: approved-industrial-v3-evidence
+          path: audit-industrial-v3/
+          retention-days: 30

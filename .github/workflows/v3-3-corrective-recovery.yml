@@ -1,0 +1,220 @@
+name: Q Stone Park corrective recovery and current cutoff audit
+on:
+  pull_request:
+    branches: [v3-3-industry-relative-model]
+    paths: ['.github/workflows/v3-3-corrective-recovery.yml', 'scripts/leading_repair_*.py', 'scripts/leading_seven_*_recovery.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  forecast_replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-margin-industry-coverage-evidence
+          run-id: 46572779226
+          github-token: ${{ github.token }}
+          path: final
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-industry-forecast
+          run-id: 46576742583
+          github-token: ${{ github.token }}
+          path: industry
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-naver-forecast
+          run-id: 46576742583
+          github-token: ${{ github.token }}
+          path: naver
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-kis-outlook
+          run-id: 46576742583
+          github-token: ${{ github.token }}
+          path: kis
+      - run: python -u scripts/leading_repair_forecast.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corrective-forecast
+          path: audit-repair-forecast/
+          retention-days: 30
+  expanded_industry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-classification-v4-evidence
+          run-id: 46551306909
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-recovery-experiment-evidence
+          run-id: 46461123558
+          github-token: ${{ github.token }}
+          path: leading
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - run: python -u scripts/leading_industry_consensus_cd.py
+      - run: python -u scripts/leading_industry_consensus_cd.py fresh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corrective-industry
+          path: audit-industry-consensus/
+          retention-days: 30
+  market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: qstone-kis-outlook-pilot
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-margin-industry-coverage-evidence
+          run-id: 46572779226
+          github-token: ${{ github.token }}
+          path: final
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: |
+          PYTHONPATH=scripts python -u - <<'PY'
+          import os
+          from collect import kis_access_token
+          from leading_seven_market_recovery import main
+          # One token for the full lane, never put it in an artifact or log.
+          t=kis_access_token(os.environ["KIS_APP_KEY"],os.environ["KIS_APP_SECRET"])
+          os.environ["QSTONE_KIS_SESSION_TOKEN"]=t
+          main()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corrective-market
+          path: audit-seven-market/
+          retention-days: 30
+  margin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-margin-industry-coverage-evidence
+          run-id: 46572779226
+          github-token: ${{ github.token }}
+          path: final
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - run: python -u scripts/leading_repair_naver_margin.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corrective-margin
+          path: audit-repair-margin/
+          retention-days: 30
+  specialist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-margin-industry-coverage-evidence
+          run-id: 46572779226
+          github-token: ${{ github.token }}
+          path: final
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-financial-expanded-source
+          run-id: 45657812226
+          github-token: ${{ github.token }}
+          path: expanded
+      - env:
+          FISIS_AUTH_KEY: ${{ secrets.FISIS_AUTH_KEY }}
+          FISIS_API_KEY: ${{ secrets.FISIS_API_KEY }}
+        run: python -u scripts/leading_seven_specialist_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corrective-specialist
+          path: audit-seven-specialist/
+          retention-days: 30

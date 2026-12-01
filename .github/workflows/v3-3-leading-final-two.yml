@@ -1,0 +1,71 @@
+name: Q Stone Park final two leading indicator coverage
+on:
+  pull_request:
+    branches: [v3-3-industry-relative-model]
+    paths: ['.github/workflows/v3-3-leading-final-two.yml', 'scripts/leading_final_two_recovery.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qstone-leading-final-two
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-final-five-evidence
+          run-id: 46592991822
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-kis-outlook
+          run-id: 46576742583
+          github-token: ${{ github.token }}
+          path: kis
+      - run: |
+          python -m py_compile scripts/leading_final_two_recovery.py
+          PYTHONPATH=scripts python -c 'from leading_final_two_recovery import direction; assert direction("목표주가 상향")["target"]["direction"]=="상향"; assert not direction("목표주가 상향 가능성"); assert not direction("투자의견 매수"); assert direction("투자의견 매수 유지")["rating"]["direction"]=="유지"'
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_final_two_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leading-final-two-evidence
+          path: audit-leading-final-two/
+          retention-days: 30

@@ -1,0 +1,39 @@
+name: Q Stone Park Naver direct consensus whole universe score integration
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-naver-consensus-expand.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  expand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-full-score-preview-evidence
+          run-id: 46054075816
+          github-token: ${{ github.token }}
+          path: preview
+      - run: python -u scripts/leading_naver_consensus_expand.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naver-consensus-expanded-score-evidence
+          path: audit-naver-consensus-expanded/
+          retention-days: 30

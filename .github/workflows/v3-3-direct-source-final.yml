@@ -1,0 +1,112 @@
+name: Q Stone Park direct source final recovery and validation
+on:
+  pull_request:
+    branches: [v3-3-industry-relative-model]
+    paths: ['.github/workflows/v3-3-direct-source-final.yml', 'scripts/leading_direct_source_final.py', 'scripts/leading_direct_source_validation.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qstone-direct-source-final
+  cancel-in-progress: true
+jobs:
+  annual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-final-two-evidence
+          run-id: 46597858285
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-alternatives-quarterly
+          run-id: 46587402775
+          github-token: ${{ github.token }}
+          path: quarterly
+      - run: python -m py_compile scripts/leading_direct_source_final.py scripts/leading_direct_source_validation.py
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_direct_source_final.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: direct-source-final-evidence
+          path: audit-direct-source-final/
+          retention-days: 30
+  validation:
+    needs: annual
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: direct-source-final-evidence
+          path: annual-final
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_direct_source_validation.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: direct-source-validation-evidence
+          path: audit-direct-source-validation/
+          retention-days: 30

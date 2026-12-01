@@ -1,0 +1,33 @@
+name: Q Stone Park base net income revision recovery
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-net-revision-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: peer-threshold-comparison-evidence
+          run-id: 46363186449
+          github-token: ${{ github.token }}
+          path: peer
+      - run: python -u scripts/leading_naver_net_revision_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: net-revision-recovery-evidence
+          path: audit-net-revision-recovery/
+          retention-days: 30

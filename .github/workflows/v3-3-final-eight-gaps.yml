@@ -1,0 +1,300 @@
+name: Q Stone Park final eight remaining gap recovery
+on:
+  pull_request:
+    branches: [v3-3-industry-relative-model]
+    paths: ['.github/workflows/v3-3-final-eight-gaps.yml', 'scripts/leading_final_eight_*.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qstone-final-eight-gaps
+  cancel-in-progress: true
+jobs:
+  accounting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: direct-source-validation-evidence
+          run-id: 46600778238
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: prior
+      - run: python -m py_compile scripts/leading_final_eight_accounting.py
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_final_eight_accounting.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-eight-accounting
+          path: audit-final-eight-accounting/
+          retention-days: 30
+  regulatory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: direct-source-validation-evidence
+          run-id: 46600778238
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-financial-expanded-source
+          run-id: 45657812226
+          github-token: ${{ github.token }}
+          path: expanded
+      - run: python -m py_compile scripts/leading_final_eight_regulatory.py
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_final_eight_regulatory.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-eight-regulatory
+          path: audit-final-eight-regulatory/
+          retention-days: 30
+  outlook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: direct-source-validation-evidence
+          run-id: 46600778238
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-naver-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: naver
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-industry-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: industry
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-report-evidence
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: reports
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-roadmap-outlook-evidence
+          run-id: 46039339525
+          github-token: ${{ github.token }}
+          path: roadmap
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - run: python -m py_compile scripts/leading_final_eight_outlook.py
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_final_eight_outlook.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-eight-outlook
+          path: audit-final-eight-outlook/
+          retention-days: 30
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: direct-source-validation-evidence
+          run-id: 46600778238
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: direct-source-validation-evidence
+          run-id: 46600778238
+          github-token: ${{ github.token }}
+          path: prior-holdout
+      - run: python -m py_compile scripts/leading_final_eight_forecast.py
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_final_eight_forecast.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-eight-forecast
+          path: audit-final-eight-forecast/
+          retention-days: 30
+  integrate:
+    needs: [accounting, regulatory, outlook, forecast]
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: direct-source-validation-evidence
+          run-id: 46600778238
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-accounting
+          path: accounting
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-regulatory
+          path: regulatory
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-outlook
+          path: outlook
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-forecast
+          path: forecast
+      - run: |
+          PYTHONPATH=scripts python -u - <<'PY'
+          import json
+          from pathlib import Path
+          from collections import Counter
+          from copy import deepcopy
+          from leading_industry_consensus_cd import read,write
+          from leading_approved_alternatives import summarize_rows,slots_report
+          from leading_final_coverage_audit import report
+          from final_leading_model import finite
+          rows=read("previous/candidates.json")
+          before=report(rows);ids={r["ticker"] for r in rows};assert len(ids)==290
+          added=Counter();by_lane={};conflicts=[]
+          # Priority: published direct analyst evidence precedes own forecast.
+          for lane in ("regulatory","outlook","accounting","forecast"):
+              z={r["ticker"]:r for r in read(lane+"/candidates.json")};assert set(z)==ids
+              by_lane[lane]=read(lane+"/summary.json")["added"]
+              for r in rows:
+                  for family in ("base","leading"):
+                      for k,s in r[family]["detail"].items():
+                          a=z[r["ticker"]][family]["detail"].get(k)
+                          if not a or not finite(a.get("points")) or a.get("policy_zero") or not a.get("alternative_metric"):continue
+                          if finite(s.get("points")) and not s.get("policy_zero"):continue
+                          assert s["weight"]==a["weight"] and 0<=a["points"]<=a["weight"]+1e-6
+                          if not a.get("source_ref"):continue
+                          r[family]["detail"][k]=deepcopy(a);added[family+"|"+k]+=1
+          summarize_rows(rows)
+          result={"before":before,"after":report(rows),"details":slots_report(rows),"added":dict(added),"by_lane":by_lane,"independent_holdout":read("forecast/summary.json").get("independent_holdout"),"remaining_regulatory":read("regulatory/summary.json").get("remaining"),"parent_review_candidates":read("accounting/summary.json").get("counts",{}).get("parent_review_candidates"),"official_integrated":False,"note":"Nonoverlapping missing-slot candidate merge; mixed source dates, no production deployment. Direct Naver/KRX/DART raw values trusted; economic suitability and dated score validity remain separate."}
+          out=Path("audit-final-eight-integrated");out.mkdir(exist_ok=True)
+          write(out/"summary.json",result);write(out/"candidates.json",rows)
+          print("FINAL EIGHT INTEGRATED SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-eight-integrated
+          path: audit-final-eight-integrated/
+          retention-days: 30

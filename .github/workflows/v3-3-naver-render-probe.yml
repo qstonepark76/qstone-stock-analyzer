@@ -1,0 +1,27 @@
+name: Q Stone Park Naver public rendered data probe
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-naver-render-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -u scripts/leading_naver_render_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naver-render-probe-evidence
+          path: audit-naver-render/
+          retention-days: 30

@@ -1,0 +1,326 @@
+name: Q Stone Park seven priority recovery source lanes
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-seven-priority-recovery.yml']
+  pull_request:
+    branches: [v3-3-industry-relative-model]
+    paths: ['.github/workflows/v3-3-seven-priority-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qstone-seven-priority-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  industry_forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-classification-v4-evidence
+          run-id: 46551306909
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-recovery-experiment-evidence
+          run-id: 46461123558
+          github-token: ${{ github.token }}
+          path: leading
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - run: python -u scripts/leading_industry_consensus_cd.py
+      - run: python -u scripts/leading_industry_consensus_cd.py fresh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seven-industry-forecast
+          path: audit-industry-consensus/
+          retention-days: 30
+  naver_forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-full-score-preview-evidence
+          run-id: 46054075816
+          github-token: ${{ github.token }}
+          path: preview
+      - name: Resolve provider market date before current snapshot
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import os, requests
+          from bs4 import BeautifulSoup
+          from datetime import datetime
+          from leading_naver_ajax_contract import HOST,KST
+          from leading_naver_direct_ajax_probe import defaults
+          r=requests.get(HOST+"/v3/company/c1050001.aspx",params={"cmp_cd":"005930"},headers={"User-Agent":"Mozilla/5.0","Referer":"https://stock.naver.com/"},timeout=(5,20))
+          r.raise_for_status()
+          s=BeautifulSoup(r.content,"html.parser")
+          if defaults(s,"hidCMP_CD")!="005930":raise ValueError("identity")
+          d=datetime.strptime(defaults(s,"hidDT"),"%Y%m%d").date()
+          if d>datetime.now(KST).date():raise ValueError("future date")
+          with open(os.environ["GITHUB_ENV"],"a") as f:f.write("NAVER_MARKET_ASOF="+d.isoformat()+"\n")
+          PY
+      - run: python -u scripts/leading_naver_consensus_expand.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seven-naver-forecast
+          path: audit-naver-consensus-expanded/
+          retention-days: 30
+  kis_outlook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    concurrency:
+      group: qstone-kis-outlook-pilot
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-kis-outlook-pilot-evidence
+          run-id: 46039629531
+          github-token: ${{ github.token }}
+          path: pilot
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: stage5
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/leading_kis_outlook_probe.py --expand
+      - run: python -u scripts/leading_kis_outlook_review.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seven-kis-outlook
+          path: audit-leading-kis-outlook-expanded/
+          retention-days: 30
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-outlook-price-recovery-evidence
+          run-id: 46046346648
+          github-token: ${{ github.token }}
+          path: outlook
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-roadmap-outlook-evidence
+          run-id: 46039339525
+          github-token: ${{ github.token }}
+          path: roadmap
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-report-earnings-revision-evidence
+          run-id: 46049607546
+          github-token: ${{ github.token }}
+          path: seed
+      - env:
+          REPORT_REVISION_LIMIT: '150'
+        run: python -u scripts/leading_report_earnings_revision.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seven-report-evidence
+          path: audit-leading-report-revision/
+          retention-days: 30
+  valuation_and_price:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-margin-industry-coverage-evidence
+          run-id: 46572779226
+          github-token: ${{ github.token }}
+          path: final
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - run: python -m py_compile scripts/leading_seven_market_recovery.py
+      - env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/leading_seven_market_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seven-valuation-price
+          path: audit-seven-market/
+          retention-days: 30
+  margin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-margin-industry-coverage-evidence
+          run-id: 46572779226
+          github-token: ${{ github.token }}
+          path: final
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: prior
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: |
+          PYTHONPATH=scripts python -u - <<'PY'
+          from pathlib import Path
+          import json
+          from leading_final_coverage_audit import margin_recovery,report,read,write
+          from leading_per_policy_a import summarize
+          from leading_full_score_preview import combine
+          rows=read("final/final_coverage_candidates.json")
+          p=read("observations/observations.json")
+          w={r["ticker"]:r.get("wics",{}).get("code") for r in read("wics/raw_records.json")}
+          before=report(rows);counts=margin_recovery(rows,p,w)
+          for r in rows:
+              r["base"]=summarize(r["base"]["detail"]);r["combined"]=combine(r["base"],r["leading"])
+          result={"before":before,"after":report(rows),"counts":counts,"official_integrated":False}
+          out=Path("audit-seven-margin");out.mkdir(exist_ok=True)
+          write(out/"summary.json",result);write(out/"margin_candidates.json",rows)
+          print("SEVEN MARGIN RECOVERY",json.dumps(result,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seven-margin
+          path: audit-seven-margin/
+          retention-days: 30
+  specialist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-margin-industry-coverage-evidence
+          run-id: 46572779226
+          github-token: ${{ github.token }}
+          path: final
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-financial-expanded-source
+          run-id: 45657812226
+          github-token: ${{ github.token }}
+          path: expanded
+      - run: python -m py_compile scripts/leading_seven_specialist_recovery.py
+      - env:
+          FISIS_AUTH_KEY: ${{ secrets.FISIS_AUTH_KEY }}
+          FISIS_API_KEY: ${{ secrets.FISIS_API_KEY }}
+        run: python -u scripts/leading_seven_specialist_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seven-specialist
+          path: audit-seven-specialist/
+          retention-days: 30

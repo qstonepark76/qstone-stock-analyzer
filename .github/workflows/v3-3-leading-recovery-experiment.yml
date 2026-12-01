@@ -1,0 +1,51 @@
+name: Q Stone Park leading score archived recovery and alternative experiment
+on:
+  push:
+    branches: [v3-3-final-leading-score]
+    paths: ['.github/workflows/v3-3-leading-recovery-experiment.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-industrial-v3-evidence
+          run-id: 46450420888
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: naver-consensus-expanded-score-evidence
+          run-id: 46277083820
+          github-token: ${{ github.token }}
+          path: expanded
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - run: python -u scripts/leading_recovery_experiment.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leading-recovery-experiment-evidence
+          path: audit-leading-recovery/
+          retention-days: 30

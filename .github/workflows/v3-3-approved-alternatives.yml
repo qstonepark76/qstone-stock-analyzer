@@ -1,0 +1,110 @@
+name: Q Stone Park approved eight alternatives coverage audit
+on:
+  pull_request:
+    branches: [v3-3-industry-relative-model]
+    paths: ['.github/workflows/v3-3-approved-alternatives.yml', 'scripts/leading_approved_alternatives.py', 'scripts/leading_approved_quarterly.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qstone-approved-alternatives
+  cancel-in-progress: true
+jobs:
+  annual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-margin-industry-coverage-evidence
+          run-id: 46572779226
+          github-token: ${{ github.token }}
+          path: final
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: corrective-market
+          run-id: 46580772222
+          github-token: ${{ github.token }}
+          path: market
+      - uses: actions/download-artifact@v4
+        with:
+          name: corrective-specialist
+          run-id: 46580772222
+          github-token: ${{ github.token }}
+          path: specialist
+      - run: python -m py_compile scripts/leading_approved_alternatives.py scripts/leading_approved_quarterly.py
+      - run: python -u scripts/leading_approved_alternatives.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: approved-alternatives-annual
+          path: audit-approved-alternatives/
+          retention-days: 30
+  quarterly:
+    needs: annual
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-alternatives-annual
+          path: annual
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_approved_quarterly.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: approved-alternatives-quarterly
+          path: audit-approved-quarterly/
+          retention-days: 30
