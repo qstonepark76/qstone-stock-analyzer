@@ -2,7 +2,12 @@
 Direct source acceptance; current candidate snapshots are not a common-date rank.
 No synthetic analyst recommendations or target prices.
 """
-import json,re,time,requests,fitz
+import json,re,time,requests,fitz,io,zipfile
+from bs4 import BeautifulSoup
+from collect import DART_KEY
+from fundamental_candidate import select,number,profit_change
+from metric_quality import account_check,source_check
+from leading_fundamental_inputs import receipt_day
 from pathlib import Path
 from collections import defaultdict,Counter
 from datetime import date,timedelta
@@ -89,6 +94,81 @@ def main():
             latest={b:max(x["published_at"] for x in rs) for b,rs in ledger[t].items()}
             z=score(vals[t],asof,latest or None)
             if z:admit(r,"base","earnings_revision",z["points_out_of_2"],{**z,"date":stamp,"source_ref":"Naver published annual earnings revisions"},"actual report earnings revision")
+    # Direct issuer annual guidance, narrowly parse explicit annual scope/units
+    # and forecast table. No synthetic target prices or missing-value filling.
+    meta=read("replay-source/report.json");year=asof.year;md={r["ticker"]:r for r in meta["records"]}
+    gs=requests.Session();guidance={};gstop=False
+    def guidance_table(raw):
+        soup=BeautifulSoup(raw,"html.parser");out=defaultdict(list)
+        for table in soup.find_all("table"):
+            lines=[[re.sub(r"\s+","",c.get_text(" ",strip=True)) for c in tr.find_all(["td","th"],recursive=False)] for tr in table.find_all("tr")]
+            tx=re.sub(r"\s+","",table.get_text(" ",strip=True))
+            # The scope and full-year interval must be present in this disclosure table.
+            if not (re.search(rf"{year}[.년-]0?1[.월-]0?1",tx) and re.search(rf"{year}[.년-]12[.월-]31",tx)):continue
+            scope="CFS" if "연결" in tx and "별도" not in tx else "OFS" if "별도" in tx and "연결" not in tx else None
+            units={u for u in ("백만원","억원","십억원","천원") if "단위:"+u in tx or "단위："+u in tx}
+            if not scope or len(units)!=1:continue
+            unit=next(iter(units));scale={"천원":1000,"백만원":10**6,"억원":10**8,"십억원":10**9}[unit]
+            heads=[(i,j,len(row)) for i,row in enumerate(lines[:12]) for j,v in enumerate(row) if v in ("전망치","예측치","예상치","전망","예측","예상실적")]
+            if len(heads)!=1:continue
+            i,j,n=heads[0]
+            for row in lines[i+1:]:
+                if len(row)!=n or j==0:continue
+                k=next((v for v in row[:j] if v in ("영업이익","지배주주순이익","지배기업소유주지분순이익","당기순이익")),None)
+                if not k:continue
+                rawv=row[j].replace(",","")
+                if not re.fullmatch(r"-?\d+(?:\.\d+)?",rawv):continue
+                out[k].append({"value":float(rawv)*scale,"scope":scope,"unit":unit,"label":k})
+        return {k:vs[0] for k,vs in out.items() if len({(v["value"],v["scope"]) for v in vs})==1}
+    for t,r in by.items():
+        if gstop or not DART_KEY:break
+        if not any(missing(r,"base",k) for k in ("op_forecast_growth","earnings_revision")):continue
+        m=md.get(t,{});corp=m.get("corp_code");scope=m.get("scope")
+        if not corp or scope not in ("CFS","OFS"):continue
+        try:
+            h=gs.get("https://opendart.fss.or.kr/api/list.json",params={"crtfc_key":DART_KEY,"corp_code":corp,"bgn_de":f"{year}0101","end_de":asof.strftime("%Y%m%d"),"pblntf_ty":"I","page_count":100},timeout=(5,20),allow_redirects=False);counts["guidance_list_requests"]+=1
+            if h.status_code in (401,403,429):gstop=True;continue
+            h.raise_for_status();j=h.json()
+            if str(j.get("status")) in ("010","011","012","020"):gstop=True;continue
+            if str(j.get("status"))!="000" or int(j.get("total_page",0))>1:continue
+            candidates=[x for x in j.get("list",[]) if re.search(r"영업실적.*전망",str(x.get("report_nm",""))) and str(x.get("corp_code"))==corp]
+            candidates.sort(key=lambda x:str(x.get("rcept_no")),reverse=True)
+            es=[]
+            for x in candidates[:3]:
+                ref=str(x.get("rcept_no") or "");d=receipt_day(ref)
+                if not d or d>asof or d.year!=year:continue
+                z=gs.get("https://opendart.fss.or.kr/api/document.xml",params={"crtfc_key":DART_KEY,"rcept_no":ref},timeout=(5,30),allow_redirects=False);counts["guidance_document_requests"]+=1
+                if z.status_code in (401,403,429):gstop=True;break
+                z.raise_for_status()
+                if not z.content.startswith(b"PK") or len(z.content)>15_000_000:continue
+                with zipfile.ZipFile(io.BytesIO(z.content)) as zipf:
+                    f=next((f for f in zipf.infolist() if Path(f.filename).stem==ref and f.filename.lower().endswith(".xml") and f.file_size<=30_000_000),None)
+                    if f is None:continue
+                    vals=guidance_table(zipf.read(f))
+                if vals:es.append({"receipt":ref,"date":d.isoformat(),"values":vals})
+            if not es:continue
+            es.sort(key=lambda e:e["date"],reverse=True);a=es[0];guidance[t]=es
+            path=Path("replay-source/source-rows")/(t+".json")
+            if missing(r,"base","op_forecast_growth") and path.exists():
+                raw=read(path);op=select(raw,"op") if source_check(raw,year-1,scope) else None
+                ev=a["values"].get("영업이익")
+                if ev and ev["scope"]==scope and account_check([op]) and op.get("currency")=="KRW":
+                    d=receipt_day(str(op["rcept_no"]));actual=number(op,"thstrm_amount")
+                    if d and d<=asof and finite(actual):
+                        v=profit_change(ev["value"],actual)
+                        if finite(v):admit(r,"base","op_forecast_growth",2*forecast_fraction("op_forecast_growth",v,"issuer_guidance"),{"value":v,"date":stamp,"scope":scope,"period_end":f"{year}-12-31","actual":actual,"forecast":ev["value"],"source_ref":"OpenDART guidance "+a["receipt"]+"; annual receipt "+str(op["rcept_no"]),"confidence":.85},"issuer published annual operating profit guidance")
+            if missing(r,"base","earnings_revision") and len(es)>=2:
+                b=next((e for e in es[1:] if e["date"]<a["date"]),None)
+                if b:
+                    for k in ("지배주주순이익","지배기업소유주지분순이익","당기순이익"):
+                        u,v=a["values"].get(k),b["values"].get(k)
+                        if not u or not v or u["scope"]!=scope or v["scope"]!=scope or (scope=="CFS" and k=="당기순이익"):continue
+                        z=profit_change(u["value"],v["value"])
+                        if finite(z):admit(r,"base","earnings_revision",2*forecast_fraction("earnings_revision",z,"issuer_guidance"),{"value":z,"date":stamp,"scope":scope,"period_end":f"{year}-12-31","source_ref":"OpenDART same issuer guidance "+a["receipt"]+" "+b["receipt"],"prior":v["value"],"current":u["value"],"confidence":.85},"issuer published annual earnings guidance change")
+                        break
+        except (requests.RequestException,ValueError,TypeError,KeyError,zipfile.BadZipFile,RuntimeError):counts["guidance_error"]+=1
+        finally:time.sleep(.25)
+    write(OUT/"guidance.json",guidance)
     # Explicit broker forecast direction: sales only if an independent report
     # is not reused for the operating or net profit revision slots. Profit-based
     # directional candidates are withheld if overlap cannot be ruled out.
