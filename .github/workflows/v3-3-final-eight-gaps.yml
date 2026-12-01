@@ -165,8 +165,16 @@ jobs:
           run-id: 46039339525
           github-token: ${{ github.token }}
           path: roadmap
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-top300-preflight
+          run-id: 45625150031
+          github-token: ${{ github.token }}
+          path: replay-source
       - run: python -m py_compile scripts/leading_final_eight_outlook.py
-      - run: python -u scripts/leading_final_eight_outlook.py
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/leading_final_eight_outlook.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
