@@ -104,7 +104,7 @@ jobs:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
         run: python -u scripts/v33_official_fresh_market.py
       - env:
-          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
         run: python -u scripts/v33_official_fresh_dart.py
       - uses: actions/upload-artifact@v4
         if: always()
