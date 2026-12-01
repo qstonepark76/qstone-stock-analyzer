@@ -8,11 +8,14 @@ import requests
 from final_leading_model import finite,percentile
 from leading_specialist_expanded_replay import parse,norm,RULES
 from leading_approved_classification_v4_rules import HOLDING_SECURITIES
+from fisis_auto import DIRECT
 from leading_industry_consensus_cd import read,write
 from leading_full_score_preview import candidate,summarize_slots,combine
 from leading_per_policy_a import summarize
 from leading_final_coverage_audit import report
 OUT=Path("audit-seven-specialist")
+def legal(s):
+    return norm(s).removesuffix('주') if str(s).strip().endswith(('(주)','㈜')) else norm(s)
 def main():
     OUT.mkdir(exist_ok=True)
     rows=read("final/final_coverage_candidates.json");archive=read("expanded/records.json")
@@ -21,7 +24,7 @@ def main():
     need={r["ticker"]:[k for k in metrics if k in r["base"]["detail"] and not finite(r["base"]["detail"][k].get("points"))] for r in securities}
     known=defaultdict(set);records=[];counts=Counter();blocked=[]
     for x in archive:
-        if x.get("sector")=="F" and x.get("company") and x.get("name") and "[폐]" not in x["name"]:known[norm(x["name"])].add((x["company"],x["name"]))
+        if x.get("sector")=="F" and x.get("company") and x.get("name") and "[폐]" not in x["name"]:known[legal(x["name"])].add((x["company"],x["name"]))
         z=parse(x,"202512")
         if z and z["model"]=="securities":records.append(z)
     auth=os.getenv("FISIS_AUTH_KEY","").strip() or os.getenv("FISIS_API_KEY","").strip()
@@ -31,7 +34,11 @@ def main():
         if not need[t]:continue
         if t in HOLDING_SECURITIES:
             blocked.append({"ticker":t,"name":r.get("name"),"missing":need[t],"reason":"holding group requires own group-level regulatory filing"});continue
-        identities=known[norm(r.get("name"))]
+        identities=known[legal(r.get("name"))]
+        explicit={(cid,name) for cid,(ticker,model,name) in DIRECT.items() if ticker==t and model=="securities"}
+        if explicit:identities=explicit
+        if len(identities)!=1:
+            identities={(x["company"],x["name"]) for x in archive if x.get("sector")=="F" and x.get("candidate_ticker")==t and x.get("company") and x.get("name") and "[폐]" not in x["name"] and legal(x["name"])==legal(r.get("name"))}
         if len(identities)!=1:
             blocked.append({"ticker":t,"name":r.get("name"),"missing":need[t],"reason":"unverified exact regulated legal identity"});continue
         cid,name=next(iter(identities))
@@ -45,7 +52,7 @@ def main():
                 counts["http_"+str(res.status_code)]+=1
                 if res.status_code in (401,403,429):raise RuntimeError("provider access stopped")
                 if res.status_code!=200:continue
-                payload=res.json().get("result")
+                body=res.json();payload=body.get("result",body)
                 if not isinstance(payload,dict):continue
                 z=parse({"sector":sector,"table":table,"account":account,"term":"Y","status":"received","company":cid,"name":name,"label":label,"candidate_ticker":t,"response":payload},"202512")
                 if z:records.append({**z,"source_ref":"FISIS annual 202512 "+table+":"+account});counts["new_raw"]+=1
@@ -65,7 +72,7 @@ def main():
         for k in need[t]:
             for key,pool in groups.items():
                 if key[0]!=k:continue
-                match=[z for z in pool.values() if norm(z["name"])==norm(r.get("name"))]
+                match=[z for z in pool.values() if legal(z["name"])==legal(r.get("name")) or (z["company"] in DIRECT and DIRECT[z["company"]][:2]==(t,"securities") and legal(z["name"])==legal(DIRECT[z["company"]][2]))]
                 if len(match)!=1:continue
                 z=match[0];q=percentile(z["value"],[v["value"] for v in pool.values()],z["lower"],3)
                 s=r["base"]["detail"][k]
