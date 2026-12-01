@@ -90,7 +90,9 @@ def fresh():
     # Target sparse industries first for peer-only expansion, but refresh all
     # target estimates so that fresh and archived dates are never mixed.
     missing_codes={wics.get(r["ticker"]) for r in old if not finite(r["leading"]["detail"]["industry_earnings_revision"].get("points"))}
-    extras=[r["ticker"] for r in wr if r.get("peer_only") and wics.get(r["ticker"]) in missing_codes and wics.get(r["ticker"])]
+    target_codes={wics.get(t) for t in targets if wics.get(t)}
+    # First sparse groups, then remaining comparable peers; only exact WICS.
+    extras=sorted({r["ticker"] for r in wr if r.get("peer_only") and wics.get(r["ticker"]) in target_codes and r["ticker"] not in targets},key=lambda t:(wics[t] not in missing_codes,t))
     selected=targets+extras;counts=Counter();errors=Counter();rev={};stop=False;asof=None
     s=requests.Session();s.headers.update({"User-Agent":"Mozilla/5.0","Accept":"text/html,application/json"});root=OUT/"fresh_raw";root.mkdir(exist_ok=True)
     def get(path,params,ref):
