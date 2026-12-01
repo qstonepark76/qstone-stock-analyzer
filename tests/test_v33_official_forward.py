@@ -35,6 +35,12 @@ class ForwardTests(unittest.TestCase):
     def test_policy_zero_not_admitted(self):
         s,p=sample();s["strategies"]["base_top15"][0]["coverage_pct"]=98
         with self.assertRaises(ValueError):validate(s)
+    def test_morning_publication(self):
+        s,p=sample();s["published_at"]=p["sessions"][1]+"T07:00:00+09:00"
+        v=performance([{"snapshot":s,"sha256":digest(s)}],p)
+        row=v["cohorts"][0];self.assertEqual(row["performance_start"],p["sessions"][1])
+        self.assertAlmostEqual(row["return_pct"],100*(106/101-1))
+        self.assertEqual(v["cohorts"][3]["status"],"not_mature")
     def test_immature(self):
         s,p=sample();p["sessions"]=p["sessions"][:5]
         v=performance([{"snapshot":s,"sha256":digest(s)}],p)
