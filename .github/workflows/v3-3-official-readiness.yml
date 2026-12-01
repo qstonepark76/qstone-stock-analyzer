@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install requests
+      - run: pip install requests beautifulsoup4
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-integrated
@@ -76,4 +76,64 @@ jobs:
             audit-fresh-evaluation/
             fresh-market-input/calendar_audit.json
             audit-fresh-kis/
+          retention-days: 30
+  fresh_dart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_fresh_market.py
+      - env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+        run: python -u scripts/v33_official_fresh_dart.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v33-official-fresh-dart
+          path: audit-fresh-dart/
+          retention-days: 30
+  fresh_integration:
+    needs: [fresh_market, fresh_dart]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          path: audit-fresh-dart
+      - run: python -u scripts/v33_official_fresh_integrated.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-fresh-integrated-diagnostic
+          path: audit-fresh-integrated/
           retention-days: 30
