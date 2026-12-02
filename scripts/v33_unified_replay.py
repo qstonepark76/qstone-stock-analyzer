@@ -17,6 +17,7 @@ from forecast_score_policy import forecast_fraction
 from leading_naver_wics_recovery import score as valuation_score
 import leading_recovery_experiment as prior_parser
 from v33_unified_sources import read,write
+from leading_naver_ajax_contract import HOST
 OUT=Path("audit-unified-replay")
 def recovery(t,stamp,root,latest=False):
     # Existing tested parser accepts the alternate annual header and original
@@ -27,7 +28,7 @@ def recovery(t,stamp,root,latest=False):
         path=root/(t+"-"+(names.get(kind,kind) if latest else kind)+".json")
         if not path.exists():return {}
         x=read(path)
-        if latest:x={**x,"source":"https://navercomp.wisereport.co.kr/v3/company/ajax/c1050001_data.aspx"}
+        if latest:x={**x,"source":HOST+"/v3/company/ajax/c1050001_data.aspx"}
         return x
     old_asof,old_get=prior_parser.ASOF,prior_parser.get
     try:
