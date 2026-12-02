@@ -80,7 +80,14 @@ def performance(envelopes,panel):
             summary[k][label]={"evaluated_cohorts":len(ok),"total_cohorts":len(rs),**{key:mean(r[key] for r in ok) if ok else None for key in ("return_pct","benchmark_pct","excess_pct","win_rate_pct","market_win_rate_pct")}}
     return {"model_version":VERSION,"status":"evaluated" if any(r["status"]=="evaluated" for r in results) else "no_mature_official_cohorts","snapshot_count":len(envelopes),"summary":summary,"cohorts":results,"note":"Morning publication: first post-publication close to horizon close; same-day evening legacy cohort: signal-date close reference. Price returns only; no trading costs or dividends included, not actual execution. Missing outcomes withheld."}
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--history",type=Path,required=True);p.add_argument("--panel",type=Path,required=True);p.add_argument("--out",type=Path,required=True);a=p.parse_args()
-    read=lambda x:json.loads(x.read_text(encoding="utf-8"))
-    history=[read(x) for x in sorted(a.history.glob("*.json"))];out=performance(history,read(a.panel));a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_text(json.dumps(out,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf-8")
+    p=argparse.ArgumentParser()
+    p.add_argument("--history",type=Path,required=True);p.add_argument("--panel",type=Path);p.add_argument("--out",type=Path)
+    p.add_argument("--snapshot",type=Path,help="Persist an actual officially released, verified snapshot; never accept candidates")
+    a=p.parse_args();read=lambda x:json.loads(x.read_text(encoding="utf-8"))
+    if a.snapshot:
+        if a.panel or a.out:p.error("archive and performance are separate operations")
+        path=archive(read(a.snapshot),a.history);print("OFFICIAL SNAPSHOT ARCHIVED",path,flush=True);return
+    if not a.panel or not a.out:p.error("performance requires --panel and --out")
+    history=[read(x) for x in sorted(a.history.glob("*.json"))]
+    out=performance(history,read(a.panel));a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_text(json.dumps(out,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf-8")
 if __name__=="__main__":main()
