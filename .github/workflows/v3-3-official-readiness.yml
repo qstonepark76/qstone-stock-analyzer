@@ -43,7 +43,7 @@ jobs:
       group: v33-kis-readonly-token
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,10 +67,32 @@ jobs:
       - env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
         run: python -u scripts/v33_official_market_window.py
+      - name: Allow already requested KIS retry to finish before issuing another token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: timeout 40m gh run watch 46690266612 --interval 30 || true
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46687583731
+          github-token: ${{ github.token }}
+          path: kis-resume-prior
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: v33-official-fresh-market
+          run-id: 46690266612
+          github-token: ${{ github.token }}
+          path: kis-resume-retry
+      - run: python -u scripts/v33_official_market_resume.py plan
       - env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source
+        run: |
+          if python -c 'import json,sys;sys.exit(not bool(json.load(open("fresh-market-input/kis_missing.json"))))'; then
+            python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source --tickers-file fresh-market-input/kis_missing.json
+          fi
+      - run: python -u scripts/v33_official_market_resume.py merge
       - uses: actions/upload-artifact@v4
         if: always()
         with:
