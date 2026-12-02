@@ -119,6 +119,12 @@ def main():
     wr={r["ticker"]:r for r in read("wics/raw_records.json")}
     src=read("audit-unified-sources/records.json");rev=read("audit-unified-sources/industry.json")
     counts=Counter();rows=[];exclusions=[];seen_corp=set()
+    four_path=Path("audit-unified-four/records.json")
+    priority={}
+    if four_path.exists():
+        four_summary=read("audit-unified-four/summary.json")
+        if four_summary["asof"]!=stamp:raise ValueError("priority four cutoff mismatch")
+        priority=read(four_path)
     for m in top:
         t=m["ticker"];a=da[t];p=old.get(t);o=by.get(t,{})
         reason=None
@@ -188,6 +194,12 @@ def main():
                             v=median(pool.values());e2={**e,"value":v,"basis":"approved same exact industry annual sales acceleration; not earnings forecast","peer_values":pool,"peer_level":level,"source_ref":"OpenDART annual peer receipts","peer_evidence":{p["ticker"]:p["alternatives"]["sales_acceleration"] for p in rows if p["ticker"] in pool}}
                             admit_curve(z["industry_earnings_revision"],e2,"industry_earnings_revision",max(0,min(1,.5+v/80)),counts)
                             z["industry_earnings_revision"]["alternative_metric"]="sales_acceleration";break
+            if f=="leading":
+                for k,e in priority.get(t,{}).items():
+                    if k not in ("turnover_growth","industry_relative_return","revision_price_gap","target_consensus_monthly_revision"):raise ValueError("unexpected priority metric")
+                    if not finite(z[k].get("points")) and e["evidence"].get("source_cutoff")==stamp:
+                        admit_curve(z[k],e["evidence"],k,e["fraction"],counts)
+                        if e.get("alternative_metric"):z[k]["alternative_metric"]=e["alternative_metric"]
             detail[f]=aggregate(z)
         results.append({"ticker":t,"name":r["name"],"corp_code":r["corp_code"],"financial_model":r["financial_model"],"industry_code":r["industry_code"],"wics_code":r["wics_code"],"close":r["close"],**detail,"combined":combine(detail["base"],detail["leading"])})
     assert len({r["corp_code"] for r in results})==len(results)
@@ -206,4 +218,5 @@ def main():
     summary={"model":"v3.3 B unified engine diagnostic","asof":stamp,"universe":len(results),"raw_universe":len(top),"excluded":exclusions,"actual_coverage":actual,"policy_coverage":policy,"previous_partial_coverage":before.get("coverage_on_known_classification_only"),"previous_partial_universe":before.get("known_classification_count"),"actual_complete":eligible,"counts":dict(counts),"slots":dict(slot),"factors":dict(factor),"official_ranking":False,"official_rank_count":0,"blocking":["final legal identity/exclusion review","complete approved source adapters including EV/EBITDA/PSR hierarchy, financial regulatory, earnings revision/persistence/price gap, turnover and industry price","publication timing and exact fallback/peer precedence validation","forward performance operational integration"],"note":"Raw-source recomputation only; partial integration never promoted. No frozen points copied."}
     write(OUT/"source_ledger.json",rows);write(OUT/"records.json",results);write(OUT/"summary.json",summary)
     print("B UNIFIED SUMMARY",json.dumps({k:v for k,v in summary.items() if k not in ("slots","factors","excluded")},ensure_ascii=False),flush=True)
+    print("B FOUR INTEGRATED SLOTS",json.dumps({k:v for k,v in slot.items() if k in ("leading|turnover_growth","leading|industry_relative_return","leading|revision_price_gap","leading|target_consensus_monthly_revision")},ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
