@@ -39,6 +39,9 @@ jobs:
           retention-days: 30
   # Historical inventory is preserved in prior artifacts; no longer a release gate.
   fresh_market:
+    concurrency:
+      group: v33-kis-readonly-token
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -77,9 +80,10 @@ jobs:
             fresh-market-input/calendar_audit.json
             audit-fresh-kis/
           retention-days: 30
+          overwrite: true
   fresh_dart:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -103,6 +107,18 @@ jobs:
       - env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
         run: python -u scripts/v33_official_fresh_market.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46690266612
+          github-token: ${{ github.token }}
+          path: dart-resume
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46690266612
+          github-token: ${{ github.token }}
+          path: dart-resume-market
       - env:
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
         run: python -u scripts/v33_official_fresh_dart.py
@@ -131,6 +147,7 @@ jobs:
         with:
           name: v33-official-fresh-dart
           path: audit-fresh-dart
+      - run: python -m py_compile scripts/v33_official_fresh_integrated.py
       - run: python -u scripts/v33_official_fresh_integrated.py
       - uses: actions/upload-artifact@v4
         with:
