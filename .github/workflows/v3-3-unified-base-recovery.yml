@@ -1,0 +1,96 @@
+name: Q Stone Park B base score recovery validation
+on:
+  pull_request:
+    branches: [v3-3-dashboard-design]
+    paths:
+      - 'scripts/v33_unified_base_recovery.py'
+      - '.github/workflows/v3-3-unified-base-recovery.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-priority-four
+          run-id: 46827539912
+          github-token: ${{ github.token }}
+          path: prior-four
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: audit-fresh-dart
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-unified-b-evidence
+          run-id: 46807954118
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-report-evidence
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: reports
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-roadmap-outlook-evidence
+          run-id: 46039339525
+          github-token: ${{ github.token }}
+          path: roadmap
+      - name: Compile and test core valuation hierarchy
+        run: |
+          python -m py_compile scripts/v33_unified_base_recovery.py
+          PYTHONPATH=scripts python -c 'from v33_unified_base_recovery import hierarchy; assert hierarchy({"per":{"value":10},"ev_ebitda":{"value":2}})=="per"; assert hierarchy({"per":{"value":-1},"ev_ebitda":{"value":2},"psr":{"value":1}})=="ev_ebitda"; assert hierarchy({"psr":{"value":1}})=="psr"; assert hierarchy({}) is None'
+      - name: Recompute missing base metrics and integrated coverage
+        env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/v33_unified_base_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v33-b-base-recovery
+          path: audit-unified-base-recovery/
+          retention-days: 30

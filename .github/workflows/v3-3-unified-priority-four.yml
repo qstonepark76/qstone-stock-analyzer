@@ -1,0 +1,114 @@
+name: Q Stone Park B four priority indicators integration
+on:
+  pull_request:
+    branches: [v3-3-dashboard-design]
+    paths:
+      - 'scripts/v33_unified_priority_four.py'
+      - 'tests/test_v33_priority_four.py'
+      - '.github/workflows/v3-3-unified-priority-four.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  four:
+    concurrency:
+      group: v33-kis-readonly-token
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-latest-replay
+          run-id: 46814942616
+          github-token: ${{ github.token }}
+          path: prior-b-download
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-unified-b-evidence
+          run-id: 46807954118
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: audit-fresh-dart
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-integrated-diagnostic
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: prior-integration
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-financial-expanded-source
+          run-id: 45657812226
+          github-token: ${{ github.token }}
+          path: expanded
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-regulatory
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: regulatory
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-roadmap-outlook-evidence
+          run-id: 46039339525
+          github-token: ${{ github.token }}
+          path: roadmap
+      - name: Restore verified previous B result and already retrieved forecast evidence
+        run: |
+          cp -r prior-b-download/audit-unified-engine prior-b
+          cp prior-b-download/audit-unified-sources/records.json audit-unified-sources/records.json
+          python -m py_compile scripts/v33_unified_priority_four.py scripts/v33_unified_engine.py
+          PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_priority_four.py' -v
+      - name: Collect and calculate all four priority indicators
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/v33_unified_priority_four.py
+      - name: Integrate into existing B scoring model
+        run: python -u scripts/v33_unified_engine.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v33-b-priority-four
+          path: |
+            audit-unified-four/
+            audit-unified-engine/
+          retention-days: 30
