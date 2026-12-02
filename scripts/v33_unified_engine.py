@@ -168,6 +168,9 @@ def main():
                     if k=="upside" and e["value"]<=0 or k=="target_revision" and e["value"]==0:q=0
                 elif k in ("op_revision_30d","earnings_surprise"):
                     q=forecast_fraction(k,e["value"],"broker_consensus")
+                elif k=="forecast_persistence":
+                    if not 0<=e["value"]<=100 or not e.get("weekly_observations"):continue
+                    q=e["value"]/100
                 else:continue
                 admit_curve(z[k],{**e,"asof":stamp,"available_on":stamp,"availability_basis":"provider dated source; publication timing still audited"},k,q,counts)
             if f=="leading":
