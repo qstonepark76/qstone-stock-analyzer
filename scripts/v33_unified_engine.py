@@ -17,6 +17,8 @@ from leading_approved_classification_v4_rules import bank_ratio,HOLDING_SECURITI
 from forecast_score_policy import forecast_fraction
 from leading_industry_consensus_cd import evaluate_industry
 from v33_unified_sources import read,write
+from v33_unified_regulatory import build as regulatory_inputs
+from leading_approved_special_v2 import ratio as insurance_ratio
 OUT=Path("audit-unified-engine")
 # Only period-based observations are eligible to carry forward; market-dependent
 # metrics must have an identical market cutoff. Do not infer publication date
@@ -66,6 +68,16 @@ def fresh_annual(row,market,rec,cut,counts):
         if e and finite(e.get("value")):
             z=source_observation(e["value"],f"{year}|{scope}|net_interest_assets_pct",e["source_ref"],f"{year}-12-31",pub.isoformat(),metric_id="net_interest_assets_pct",lower_better=False,receipt=ref,scope=scope)
             if put(row,"net_interest_assets_pct",z,cut,counts):counts["fresh_bank_ratio"]+=1
+    if m in ("life_insurance","nonlife_insurance"):
+        e,_=insurance_ratio(raw,year,scope,m)
+        if e:
+            z=source_observation(e["value"],e["basis"],e["source_ref"],f"{year}-12-31",pub.isoformat(),metric_id=e["metric"],lower_better=False,scope=scope,receipt=ref)
+            if put(row,e["metric"],z,cut,counts):counts["fresh_insurance_ratio"]+=1
+    s=select(raw,"sales")
+    if account_check([s]):
+        p=[number(s,k) for k in ("thstrm_amount","frmtrm_amount","bfefrmtrm_amount")]
+        if all(finite(x) and x>0 for x in p):
+            row["alternatives"]["sales_acceleration"]=source_observation(100*(p[0]/p[1]-p[1]/p[2]),f"{year}|{scope}|annual sales growth acceleration","OpenDART receipt "+ref,f"{year}-12-31",pub.isoformat(),metric_id="sales_acceleration",scope=scope,receipt=ref)
     if m in (None,"operating_holding"):
         s,o=select(raw,"sales"),select(raw,"op")
         if account_check([s,o]):
@@ -131,6 +143,7 @@ def main():
         rows.append(row)
     wics={t:z.get("wics",{}).get("code") for t,z in wr.items()}
     industry=evaluate_industry([r["ticker"] for r in rows],rev,wics,stamp)
+    regs=regulatory_inputs(rows,cut)
     results=[]
     for r in rows:
         t=r["ticker"];detail={}
@@ -141,6 +154,11 @@ def main():
                     s["evidence"]=r["metrics"].get(k)
             if f=="base":
                 if "margin_stability" in z:apply_margin(r,rows,z["margin_stability"],counts)
+                for k,s in z.items():
+                    e=regs.get((t,k))
+                    if e and (not finite(s.get("points")) or s.get("policy_zero")):
+                        admit_curve(s,e,k,e["fraction"],counts)
+                        if e.get("alternative_metric"):s["alternative_metric"]=e["alternative_metric"]
             # The existing approved source parsers return values, not scores.
             for k,e in src.get(t,{}).get(f,{}).items():
                 if k not in z or not finite(e.get("value")) or e.get("date")!=stamp or not e.get("source_ref"):continue
@@ -158,6 +176,15 @@ def main():
                     admit_curve(z["target_consensus_monthly_revision"],{**e,"asof":stamp,"available_on":stamp},"target_consensus_monthly_revision",curve("target_revision_30d",e["value"]),counts)
                 e=industry.get(t)
                 if e:admit_curve(z["industry_earnings_revision"],{**e,"asof":stamp,"available_on":stamp},"industry_earnings_revision",forecast_fraction("industry_earnings_revision",e["value"],"broker_consensus"),counts)
+                elif not finite(z["industry_earnings_revision"].get("points")):
+                    e=r["alternatives"].get("sales_acceleration")
+                    if e:
+                        for level in ("wics","exact"):
+                            pool=comparable_pool(r,rows,"sales_acceleration",level,True)
+                            if len(pool)<5:continue
+                            v=median(pool.values());e2={**e,"value":v,"basis":"approved same exact industry annual sales acceleration; not earnings forecast","peer_values":pool,"peer_level":level,"source_ref":"OpenDART annual peer receipts","peer_evidence":{p["ticker"]:p["alternatives"]["sales_acceleration"] for p in rows if p["ticker"] in pool}}
+                            admit_curve(z["industry_earnings_revision"],e2,"industry_earnings_revision",max(0,min(1,.5+v/80)),counts)
+                            z["industry_earnings_revision"]["alternative_metric"]="sales_acceleration";break
             detail[f]=aggregate(z)
         results.append({"ticker":t,"name":r["name"],"corp_code":r["corp_code"],"financial_model":r["financial_model"],"industry_code":r["industry_code"],"wics_code":r["wics_code"],"close":r["close"],**detail,"combined":combine(detail["base"],detail["leading"])})
     assert len({r["corp_code"] for r in results})==len(results)
