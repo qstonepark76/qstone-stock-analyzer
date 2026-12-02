@@ -1,0 +1,87 @@
+name: Q Stone Park v3.3 dashboard preview package
+on:
+  push:
+    branches: [v3-3-dashboard-design]
+    paths: ['v33-dashboard.html', 'scripts/build_v33_dashboard_preview.py', '.github/workflows/v3-3-dashboard-preview.yml']
+  pull_request:
+    branches: [v3-3-final-leading-score]
+    paths: ['v33-dashboard.html', 'scripts/build_v33_dashboard_preview.py', '.github/workflows/v3-3-dashboard-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - run: python scripts/build_v33_dashboard_preview.py
+      - name: Package static preview and check JavaScript syntax
+        run: |
+          cp v33-dashboard.html preview/index.html
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html=Path("preview/index.html").read_text()
+          js=re.search(r"<script>(.*?)</script>",html,re.S).group(1)
+          Path("/tmp/dashboard-preview.js").write_text(js)
+          PY
+          node --check /tmp/dashboard-preview.js
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path("preview/data/v33-dashboard.json").read_text())
+          def score(r,f):
+              if f=="combined":
+                  a,b=score(r,"base"),score(r,"leading")
+                  return .6*a+.4*b if a is not None and b is not None else None
+              slots=r[f]["detail"].values()
+              if any(z["points"] is None or z["policy_zero"] for z in slots):return None
+              return sum(z["points"] for z in slots)
+          for f in ("base","leading","combined"):
+              ranked=[(score(r,f),r["ticker"],r["name"]) for r in d["records"]]
+              ranked=sorted((x for x in ranked if x[0] is not None),key=lambda x:(-x[0],x[1]))[:15]
+              print("DASHBOARD CANDIDATE TOP15",f,json.dumps(ranked,ensure_ascii=False))
+          # Single-file offline preview: data JSON embedded, not dependent on file:// fetch.
+          p=Path("preview/index.html")
+          html=p.read_text()
+          payload=json.dumps(d,ensure_ascii=False,separators=(",",":")).replace("<","\\u003c")
+          html=html.replace("</script></body></html>","</script><script type=\"application/json\" id=\"embedded-snapshot\">"+payload+"</script></body></html>")
+          html=html.replace("render();fetchData();","render();const embedded=document.getElementById('embedded-snapshot');if(embedded){load(JSON.parse(embedded.textContent))}else{fetchData()}")
+          # Embedded element must precede the runtime script so it exists on initial load.
+          start=html.index('<script type="application/json" id="embedded-snapshot">')
+          end=html.index("</script>",start)+9
+          block=html[start:end]
+          html=html[:start]+html[end:]
+          html=html.replace("<script>\n",""+block+"<script>\n",1)
+          p.write_text(html,encoding="utf-8")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-dashboard-design-preview
+          path: preview/
+          retention-days: 30

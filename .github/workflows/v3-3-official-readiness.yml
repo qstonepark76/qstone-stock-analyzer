@@ -1,0 +1,178 @@
+name: Q Stone Park v3.3 official recommendation readiness
+on:
+  pull_request:
+    branches: [v3-3-final-leading-score]
+    paths: ['scripts/v33_official_*.py', 'tests/test_v33_official*.py', '.github/workflows/v3-3-official-readiness.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  model_contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - run: python -m py_compile scripts/v33_official_readiness.py scripts/v33_forward_performance.py
+      - run: python -m unittest discover -s tests -p 'test_v33_official*.py' -v
+      - run: python -u scripts/v33_official_readiness.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-model-readiness
+          path: audit-official-readiness/
+          retention-days: 30
+  # Historical inventory is preserved in prior artifacts; no longer a release gate.
+  fresh_market:
+    concurrency:
+      group: v33-kis-readonly-token
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_fresh_market.py
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_security_master.py
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_market_window.py
+      - name: Allow already requested KIS retry to finish before issuing another token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: timeout 40m gh run watch 46690266612 --interval 30 || true
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46687583731
+          github-token: ${{ github.token }}
+          path: kis-resume-prior
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: v33-official-fresh-market
+          run-id: 46690266612
+          github-token: ${{ github.token }}
+          path: kis-resume-retry
+      - run: python -u scripts/v33_official_market_resume.py plan
+      - env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: |
+          if python -c 'import json,sys;sys.exit(not bool(json.load(open("fresh-market-input/kis_missing.json"))))'; then
+            python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source --tickers-file fresh-market-input/kis_missing.json
+          fi
+      - run: python -u scripts/v33_official_market_resume.py merge
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v33-official-fresh-market
+          path: |
+            audit-fresh-evaluation/
+            fresh-market-input/calendar_audit.json
+            audit-fresh-kis/
+          retention-days: 30
+          overwrite: true
+  fresh_dart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: python -u scripts/v33_official_fresh_market.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46690266612
+          github-token: ${{ github.token }}
+          path: dart-resume
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46690266612
+          github-token: ${{ github.token }}
+          path: dart-resume-market
+      - env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/v33_official_fresh_dart.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v33-official-fresh-dart
+          path: audit-fresh-dart/
+          retention-days: 30
+  fresh_integration:
+    needs: [fresh_market, fresh_dart]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          path: audit-fresh-dart
+      - run: python -m py_compile scripts/v33_official_fresh_integrated.py
+      - run: python -u scripts/v33_official_fresh_integrated.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-fresh-integrated-diagnostic
+          path: audit-fresh-integrated/
+          retention-days: 30
