@@ -1,0 +1,136 @@
+name: Q Stone Park remaining forecast evidence audit
+on:
+  pull_request:
+    branches: [v3-3-source-time-release-gate]
+    paths:
+      - 'scripts/v33_forecast_source_audit.py'
+      - '.github/workflows/v3-3-forecast-source-audit.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  forecast_archive_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-integrated
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: integrated
+      - uses: actions/download-artifact@v4
+        with:
+          name: source-time-ticker-remediation
+          run-id: 47035557054
+          github-token: ${{ github.token }}
+          path: timing
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-naver-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: naver
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-industry-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: industry
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-unified-b-evidence
+          run-id: 46807954118
+          github-token: ${{ github.token }}
+          path: unified
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-roadmap-outlook-evidence
+          run-id: 46039339525
+          github-token: ${{ github.token }}
+          path: roadmap
+      - name: Obtain original archive metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for run in 46600778249 46807954118 46039339525; do
+            gh api "repos/${{ github.repository }}/actions/runs/$run/artifacts" > "/tmp/$run.json"
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          out={}
+          for k,n,r in [("naver","seven-naver-forecast",46600778249),("industry","seven-industry-forecast",46600778249),("unified","v33-unified-b-evidence",46807954118),("roadmap","leading-roadmap-outlook-evidence",46039339525)]:
+            a=[x for x in json.loads(Path(f"/tmp/{r}.json").read_text())["artifacts"] if x["name"]==n and not x["expired"]]
+            assert len(a)==1
+            out[k]={**{j:a[0][j] for j in ("id","created_at","expired")},"run_id":r}
+          Path("artifact-metadata.json").write_text(json.dumps(out))
+          PY
+      - run: python -m py_compile scripts/v33_forecast_source_audit.py
+      - run: python -u scripts/v33_forecast_source_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remaining-forecast-source-audit
+          path: audit-forecast-source/
+          retention-days: 30
+  fresh_forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - name: Wait for the already running market intake
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: timeout 90m gh run watch 47035557054 --exit-status --interval 30
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-gate-latest-market-input
+          run-id: 47035557054
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-naver-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: naver
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-industry-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: industry
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - name: Recollect forecast inputs at the verified latest market cutoff
+        run: python -u scripts/v33_unified_sources.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-gate-fresh-forecast-input
+          path: audit-unified-sources/
+          retention-days: 30
