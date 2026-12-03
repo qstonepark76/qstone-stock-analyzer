@@ -4,6 +4,7 @@ on:
     branches: [v3-3-final-eligibility-certification]
     paths:
       - 'scripts/v33_strategy_eligibility_b.py'
+      - 'scripts/v33_strategy_source_proofs.py'
       - 'tests/test_v33_strategy_eligibility_b.py'
       - '.github/workflows/v3-3-strategy-eligibility-b.yml'
 permissions:
@@ -49,6 +50,24 @@ jobs:
           run-id: 46667454733
           github-token: ${{ github.token }}
           path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: latest-four-integrated
+          run-id: 47066136035
+          github-token: ${{ github.token }}
+          path: four
+      - uses: actions/download-artifact@v4
+        with:
+          name: latest-base-integrated
+          run-id: 47066136035
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
       - name: Restore final audit and exact source metadata
         env:
           GH_TOKEN: ${{ github.token }}
