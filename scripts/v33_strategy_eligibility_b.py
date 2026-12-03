@@ -1,31 +1,51 @@
-"""User-approved B admission: per issuer, per strategy, positive evidence only.
-Unrelated missing data cannot veto an eligible issuer. Shared dependencies
-must be certified; no inference from a clean diagnostic issue list.
+"""Exception-based issuer admission; missing data is not an error.
+Actual scored slots still require independent or policy admission.
+Market freshness remains a separate ranking gate.
 """
 import hashlib,json
 from collections import Counter,defaultdict
 from datetime import date,datetime,timezone
 from pathlib import Path
 from v33_unified_sources import read,write
-from v33_official_score_contract import FAMILIES,finite,normalize_rows,rank_and_grade
+from v33_official_score_contract import FAMILIES,finite,normalize_rows,grade
 from v33_official_readiness import expected
 from v33_stage8_audit import close,check_slot
 from final_leading_model import score_groups,CURVES
 from v33_final_eligibility_certification import dt
 OUT=Path("audit-strategy-b")
 def digest(x):return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()).hexdigest()
+def observed_score(r,f):
+    if f=="combined":
+        a,b=(observed_score(r,k) for k in ("base","leading"))
+        return .6*a+.4*b if finite(a) and finite(b) else None
+    return r[f]["observed_points"]
+
+def rank_admitted(rows,f):
+    """Keep original weights; missing slots contribute no earned points.
+    No imputation, no rescaling. Record coverage and partial-score basis."""
+    scored=[(observed_score(r,f),r) for r in rows if not r.get("excluded") and finite(observed_score(r,f))]
+    scored.sort(key=lambda x:(-x[0],x[1]["ticker"]))
+    n=len(scored);out=[];better=0;last=None
+    for i,(v,r) in enumerate(scored,1):
+        if last is None or v!=last:better=i;last=v
+        share=better/n
+        out.append({"ticker":r["ticker"],"name":r.get("name"),"rank":i,"score":v,"top_pct":100*share,"grade":grade(v,share),"coverage":r[f]["coverage"],"score_basis":"full_actual" if r[f]["coverage"]==100 else "observed_weighted_points_only","missing_data":r[f]["coverage"]<100})
+    return out
+
 def decide(rows,proofs,shared,identity,issues,policy=None):
     policy=policy or {}
     """All positive certificates are bound to the exact slot bytes.
     Shared flags are per family; combined needs both. No zero filling."""
     by=defaultdict(list);status={};allowed={f:[] for f in FAMILIES}
-    for x in issues:by[x["ticker"],x["family"]].append(x["slot"]+":"+x["reason"])
+    for x in issues:
+        if x["reason"]!="missing_actual_source":by[x["ticker"],x["family"]].append(x["slot"]+":"+x["reason"])
     for r in rows:
         t=r["ticker"];out={}
         for f in ("base","leading"):
             reasons=list(by[t,f]);missing=[]
             if t in identity:reasons.append("issuer_identity")
-            if r[f]["coverage"]!=100 or not finite(r[f]["score"]):reasons.append("actual_coverage_below_100")
+            if r.get("excluded"):reasons.append("excluded_security")
+            absent=[k for k,z in r[f]["detail"].items() if not finite(z["points"])]
             for k,z in r[f]["detail"].items():
                 p=proofs.get((t,f,k),{})
                 if not finite(z["points"]):continue
@@ -35,13 +55,16 @@ def decide(rows,proofs,shared,identity,issues,policy=None):
                     missing.append(k)
             if missing:reasons.append("positive_slot_certificate_missing")
             local=not reasons
-            out[f]={"coverage":r[f]["coverage"],"local_pass":local,"eligible":local and shared.get(f) is True,"reasons":sorted(set(reasons)),"missing_certificates":missing}
+            out[f]={"coverage":r[f]["coverage"],"local_pass":local,"eligible":local,"ranking_ready":local and shared.get(f) is True and finite(observed_score(r,f)),"reasons":sorted(set(reasons)),"missing_certificates":missing,"missing_data_slots":absent,"score_basis":"full_actual" if r[f]["coverage"]==100 else "observed_weighted_points_only"}
             if local and shared.get(f) is True:allowed[f].append(r)
         a,b=out["base"],out["leading"]
         out["combined"]={"coverage":r["combined"]["coverage"],"local_pass":a["local_pass"] and b["local_pass"],"eligible":a["eligible"] and b["eligible"],"reasons":sorted(set(a["reasons"]+b["reasons"])),"missing_certificates":[{"family":f,"slot":k} for f in ("base","leading") for k in out[f]["missing_certificates"]]}
-        if out["combined"]["eligible"]:allowed["combined"].append(r)
+        out["combined"]["ranking_ready"]=out["combined"]["eligible"] and all(shared.get(f) is True for f in ("base","leading")) and finite(observed_score(r,"combined"))
+        out["combined"]["missing_data_slots"]=[{"family":f,"slot":k} for f in ("base","leading") for k in out[f]["missing_data_slots"]]
+        out["combined"]["score_basis"]="full_actual" if r["combined"]["coverage"]==100 else "observed_weighted_points_only"
+        if out["combined"]["ranking_ready"]:allowed["combined"].append(r)
         status[t]=out
-    return status,{f:rank_and_grade(allowed[f],f) for f in FAMILIES}
+    return status,{f:rank_admitted(allowed[f],f) for f in FAMILIES}
 def exception_policy(rows,remaining):
     """User-approved waiver of separate alternative priority review only."""
     by={r["ticker"]:r for r in rows};accepted=[];keep=[]
@@ -113,7 +136,7 @@ def main():
     # Prioritize fully populated strategies, then the remaining missing stocks.
     todo.sort(key=lambda x:(not x["combined_complete"],not x["actual_complete"],x["ticker"],x["family"],x["slot"]))
     counts={f:sum(status[t][f]["local_pass"] for t in ids) for f in FAMILIES}
-    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"source_policy_accepted_count":len(policy),"source_policy_accepted_total":len(proofs)+len(policy),"source_policy_exception_count":len(exceptions),"source_policy_exception_reasons":dict(Counter(reason for x in exceptions for reason in x["reasons"])),"source_policy_exception_slots":dict(Counter(x["family"]+"|"+x["slot"] for x in exceptions)),"source_policy":"exception_based_basic_checks","stage6_policy_complete":not exceptions and all(shared.values()),"stage6_independent_certification_complete":len(proofs)==a["formula_counts"]["actual"],"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"priority_review_policy":"user_accepted_exception_based","priority_policy_accepted_count":len(accepted),"stage5_policy_complete":not any(x["reason"] in ("independent_formula_unverified","formula_difference","fallback_higher_priority_admission_review","higher priority existing observed slot changed") for x in remaining),"stage5_independent_priority_certification_complete":False,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["remaining source exceptions and market freshness if applicable","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Separate independent evidence and user-policy admission after basic error checks. Known errors, missing data and unknown issuer excluded. Core strategy rankings use admitted companies only. No production publication."}
+    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"source_policy_accepted_count":len(policy),"source_policy_accepted_total":len(proofs)+len(policy),"source_policy_exception_count":len(exceptions),"source_policy_exception_reasons":dict(Counter(reason for x in exceptions for reason in x["reasons"])),"source_policy_exception_slots":dict(Counter(x["family"]+"|"+x["slot"] for x in exceptions)),"source_policy":"exception_based_basic_checks","stage6_policy_complete":not exceptions and all(shared.values()),"stage6_independent_certification_complete":len(proofs)==a["formula_counts"]["actual"],"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"priority_review_policy":"user_accepted_exception_based","priority_policy_accepted_count":len(accepted),"stage5_policy_complete":not any(x["reason"] in ("independent_formula_unverified","formula_difference","fallback_higher_priority_admission_review","higher priority existing observed slot changed") for x in remaining),"stage5_independent_priority_certification_complete":False,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligibility_policy":"eligible_by_default_except_recorded_validation_exceptions","eligible_counts":{f:sum(status[t][f]["eligible"] for t in ids) for f in FAMILIES},"ineligible_counts":{f:sum(not status[t][f]["eligible"] for t in ids) for f in FAMILIES},"eligible_partial_coverage_counts":{f:sum(status[t][f]["eligible"] and status[t][f]["coverage"]<100 for t in ids) for f in FAMILIES},"eligible_unranked_counts":{f:sum(status[t][f]["eligible"] for t in ids)-len(ranks[f]) for f in FAMILIES},"ranking_score_basis":"observed_weighted_points_only_no_rescaling","official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["remaining source exceptions and market freshness if applicable","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Separate independent evidence and user-policy admission after basic error checks. Known validation exceptions and unknown issuer excluded; missing data alone does not block eligibility. Rank by earned observed points with unchanged weights; coverage shown separately. No production publication."}
     write(OUT/"summary.json",result);write(OUT/"positive_slot_certificates.json",list(proofs.values()));write(OUT/"remediation_queue.json",todo);write(OUT/"per_strategy_status.json",status);write(OUT/"eligible_ranks.json",{"asof":stamp,"official_ranking":result["official_ranking"],"records":ranks})
     print("B STRATEGY ADMISSION SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
