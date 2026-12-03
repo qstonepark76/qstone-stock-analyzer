@@ -1,0 +1,80 @@
+name: Q Stone Park B per-strategy admission
+on:
+  pull_request:
+    branches: [v3-3-final-eligibility-certification]
+    paths:
+      - 'scripts/v33_strategy_eligibility_b.py'
+      - 'tests/test_v33_strategy_eligibility_b.py'
+      - '.github/workflows/v3-3-strategy-eligibility-b.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  strategy_admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - name: Test independent admission and unchanged scoring
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_strategy_eligibility_b.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_official*.py' -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: latest-integrated-gate-evidence
+          run-id: 47066136035
+          github-token: ${{ github.token }}
+          path: integration
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage5-7-final-eligibility-evidence
+          run-id: 47067511404
+          github-token: ${{ github.token }}
+          path: certification-download
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-gate-latest-market-input
+          run-id: 47035557054
+          github-token: ${{ github.token }}
+          path: market
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Restore final audit and exact source metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -r certification-download/audit-final-eligibility certification
+          python - <<'PY'
+          import json
+          a=json.load(open("certification-download/artifact-metadata.json"))["market"]
+          assert a["run_id"]==47035557054
+          json.dump(a,open("market-artifact.json","w"))
+          PY
+      - name: Check latest confirmed session
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          mkdir -p latest-confirmation
+          cp -r frozen latest-confirmation/
+          cd latest-confirmation
+          python -u ../scripts/v33_official_fresh_market.py
+      - name: Generate positive certificates and strategy-level eligibility
+        run: python -u scripts/v33_strategy_eligibility_b.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strategy-b-admission-evidence
+          path: |
+            audit-strategy-b/
+            latest-confirmation/audit-fresh-evaluation/summary.json
+          retention-days: 30
