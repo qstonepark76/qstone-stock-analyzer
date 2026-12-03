@@ -74,6 +74,31 @@ def exception_policy(rows,remaining):
             accepted.append({**x,"alternative_metric":z["alternative_metric"],"slot_sha256":digest(z),"status":"accepted_by_user_policy_not_independently_verified"})
         else:keep.append(x)
     return keep,accepted
+# User-approved quarantine of exactly the three unresolved rating observations.
+RATING_QUARANTINE={"008930","457190","029460"}
+def quarantine_ratings(rows,remaining,exceptions,proofs,policy):
+    """Remove unsupported scored observations, never silently forgive errors.
+    Keep original evidence and issue history; recalculate all affected scores.
+    Other errors or dependencies remain blocked.
+    """
+    by={r["ticker"]:r for r in rows}; removed=[];keys=set()
+    for x in exceptions:
+        t,f,k=x["ticker"],x["family"],x["slot"];key=t,f,k
+        if t not in RATING_QUARANTINE or (f,k)!=("base","rating"):continue
+        if set(x["reasons"])!={"exact_source_time_review","provider_or_source_metadata"}:continue
+        related=[i for i in remaining if (i["ticker"],i["family"],i["slot"])==key]
+        if {i["reason"] for i in related}!={"exact_source_time_review"} or key in proofs or key in policy:continue
+        z=by[t][f]["detail"][k]
+        if not finite(z.get("points")):continue
+        removed.append({"ticker":t,"name":by[t].get("name"),"family":f,"slot":k,"original_slot":dict(z),"original_slot_sha256":digest(z),"original_issues":related,"source_exception":x,"resolution":"unsupported_rating_removed_not_verified","points_removed":z["points"]})
+        # Preserve factor and weight only. Do not re-use questionable evidence.
+        by[t][f]["detail"][k]={"factor":z["factor"],"weight":z["weight"],"points":None,"policy_zero":False,"policy_points":None,"status":"missing_unconfirmed_source","source_ref":None,"evidence":None,"alternative_metric":None}
+        keys.add(key)
+    remaining=[i for i in remaining if (i["ticker"],i["family"],i["slot"]) not in keys]
+    remaining.extend({"ticker":t,"family":f,"slot":k,"reason":"missing_actual_source"} for t,f,k in sorted(keys))
+    exceptions=[x for x in exceptions if (x["ticker"],x["family"],x["slot"]) not in keys]
+    return normalize_rows(rows),remaining,exceptions,removed,keys
+
 def main():
     root=Path("integration");p=root/"audit-unified-six/records.json";a=read(root/"audit-latest-gate/summary.json");c=read("certification/summary.json")
     assert hashlib.sha256(p.read_bytes()).hexdigest()==a["source_sha256"]
@@ -129,14 +154,22 @@ def main():
     assert a["formula_counts"].get("formula_difference",0)==0
     assert not any(x["reason"] in ("independent_formula_unverified","formula_difference") for x in remaining)
     policy,exceptions=admit(rows,proofs,issues,set(c["identity_issues"]),market,wics,stamp,a["evaluation_timestamp"])
+    original_actual=a["formula_counts"]["actual"]
+    rows,remaining,exceptions,quarantine,removed_keys=quarantine_ratings(rows,remaining,exceptions,proofs,policy)
+    actual_count=sum(finite(z["points"]) for r in rows for f in ("base","leading") for z in r[f]["detail"].values())
+    assert actual_count==original_actual-len(quarantine)
+    assert len(proofs)+len(policy)+len(exceptions)==actual_count
+    assert all(digest(r[f]["detail"][k])==q["slot_sha256"] for r in rows for f in ("base","leading") for k in r[f]["detail"] for q in [proofs.get((r["ticker"],f,k)) or policy.get((r["ticker"],f,k))] if q)
+    write(OUT/"quarantined_rating_observations.json",quarantine)
+    write(OUT/"sanitized_score_records.json",rows)
     status,ranks=decide(rows,proofs,shared,set(c["identity_issues"]),remaining,policy)
     write(OUT/"policy_accepted_sources.json",list(policy.values()))
     write(OUT/"source_policy_exceptions.json",exceptions)
-    todo=[x for x in todo if (x["ticker"],x["family"],x["slot"]) not in policy]
+    todo=[x for x in todo if (x["ticker"],x["family"],x["slot"]) not in policy and (x["ticker"],x["family"],x["slot"]) not in removed_keys]
     # Prioritize fully populated strategies, then the remaining missing stocks.
     todo.sort(key=lambda x:(not x["combined_complete"],not x["actual_complete"],x["ticker"],x["family"],x["slot"]))
     counts={f:sum(status[t][f]["local_pass"] for t in ids) for f in FAMILIES}
-    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"source_policy_accepted_count":len(policy),"source_policy_accepted_total":len(proofs)+len(policy),"source_policy_exception_count":len(exceptions),"source_policy_exception_reasons":dict(Counter(reason for x in exceptions for reason in x["reasons"])),"source_policy_exception_slots":dict(Counter(x["family"]+"|"+x["slot"] for x in exceptions)),"source_policy":"exception_based_basic_checks","stage6_policy_complete":not exceptions and all(shared.values()),"stage6_independent_certification_complete":len(proofs)==a["formula_counts"]["actual"],"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"priority_review_policy":"user_accepted_exception_based","priority_policy_accepted_count":len(accepted),"stage5_policy_complete":not any(x["reason"] in ("independent_formula_unverified","formula_difference","fallback_higher_priority_admission_review","higher priority existing observed slot changed") for x in remaining),"stage5_independent_priority_certification_complete":False,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligibility_policy":"eligible_by_default_except_recorded_validation_exceptions","eligible_counts":{f:sum(status[t][f]["eligible"] for t in ids) for f in FAMILIES},"ineligible_counts":{f:sum(not status[t][f]["eligible"] for t in ids) for f in FAMILIES},"eligible_partial_coverage_counts":{f:sum(status[t][f]["eligible"] and status[t][f]["coverage"]<100 for t in ids) for f in FAMILIES},"eligible_unranked_counts":{f:sum(status[t][f]["eligible"] for t in ids)-len(ranks[f]) for f in FAMILIES},"ranking_score_basis":"observed_weighted_points_only_no_rescaling","official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["remaining source exceptions and market freshness if applicable","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Separate independent evidence and user-policy admission after basic error checks. Known validation exceptions and unknown issuer excluded; missing data alone does not block eligibility. Rank by earned observed points with unchanged weights; coverage shown separately. No production publication."}
+    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":{f:sum(r[f]["coverage"] for r in rows)/len(rows) for f in FAMILIES},"actual_complete":{f:sum(r[f]["coverage"]==100 for r in rows) for f in FAMILIES},"original_actual_slot_count":original_actual,"actual_slot_count":actual_count,"quarantined_rating_count":len(quarantine),"quarantined_ratings":[{"ticker":x["ticker"],"name":x["name"],"points_removed":x["points_removed"]} for x in quarantine],"source_policy_accepted_pct":100*(len(proofs)+len(policy))/actual_count,"positive_slot_certificates":len(proofs),"source_policy_accepted_count":len(policy),"source_policy_accepted_total":len(proofs)+len(policy),"source_policy_exception_count":len(exceptions),"source_policy_exception_reasons":dict(Counter(reason for x in exceptions for reason in x["reasons"])),"source_policy_exception_slots":dict(Counter(x["family"]+"|"+x["slot"] for x in exceptions)),"source_policy":"exception_based_basic_checks","stage6_policy_complete":not exceptions and all(shared.values()),"stage6_independent_certification_complete":len(proofs)==actual_count,"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"priority_review_policy":"user_accepted_exception_based","priority_policy_accepted_count":len(accepted),"stage5_policy_complete":not any(x["reason"] in ("independent_formula_unverified","formula_difference","fallback_higher_priority_admission_review","higher priority existing observed slot changed") for x in remaining),"stage5_independent_priority_certification_complete":False,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligibility_policy":"eligible_by_default_except_recorded_validation_exceptions","eligible_counts":{f:sum(status[t][f]["eligible"] for t in ids) for f in FAMILIES},"ineligible_counts":{f:sum(not status[t][f]["eligible"] for t in ids) for f in FAMILIES},"eligible_partial_coverage_counts":{f:sum(status[t][f]["eligible"] and status[t][f]["coverage"]<100 for t in ids) for f in FAMILIES},"eligible_unranked_counts":{f:sum(status[t][f]["eligible"] for t in ids)-len(ranks[f]) for f in FAMILIES},"ranking_score_basis":"observed_weighted_points_only_no_rescaling","official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["remaining source exceptions and market freshness if applicable","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Separate independent evidence and user-policy admission after basic error checks. Known validation exceptions and unknown issuer excluded; missing data alone does not block eligibility. Rank by earned observed points with unchanged weights; coverage shown separately. No production publication."}
     write(OUT/"summary.json",result);write(OUT/"positive_slot_certificates.json",list(proofs.values()));write(OUT/"remediation_queue.json",todo);write(OUT/"per_strategy_status.json",status);write(OUT/"eligible_ranks.json",{"asof":stamp,"official_ranking":result["official_ranking"],"records":ranks})
     print("B STRATEGY ADMISSION SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
