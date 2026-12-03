@@ -1,5 +1,5 @@
 import unittest
-from v33_strategy_eligibility_b import decide,digest,exception_policy
+from v33_strategy_eligibility_b import decide,digest,exception_policy,quarantine_ratings
 from v33_official_score_contract import aggregate,combine
 def row(t,a,b):
     x=aggregate({"x":{"weight":100,"points":a,"policy_zero":False}})
@@ -77,6 +77,37 @@ class Admission(unittest.TestCase):
         self.assertIn("rating_unit_mismatch",check(t,"rating",z,*args)[1])
         z["evidence"]["date"]="2026-12-04"
         self.assertIn("invalid_or_future_observation",check(t,"rating",z,*args)[1])
+    def test_quarantine_only_unsupported_rating_and_recalculate(self):
+        t="008930"
+        r=row(t,80,90)
+        r["base"]=aggregate({"x":{"weight":98,"points":78,"policy_zero":False},"rating":{"factor":"outlook","weight":2,"points":2,"policy_zero":False,"source_ref":"unconfirmed"}})
+        r["combined"]=combine(r["base"],r["leading"])
+        p=certificates([r]);del p[t,"base","rating"]
+        key={"ticker":t,"family":"base","slot":"rating"}
+        issue={**key,"reason":"exact_source_time_review"}
+        exception={**key,"reasons":["exact_source_time_review","provider_or_source_metadata"]}
+        rows,remaining,exceptions,removed,_=quarantine_ratings([r],[issue],[exception],p,{})
+        self.assertEqual(len(removed),1)
+        self.assertEqual(removed[0]["points_removed"],2)
+        self.assertIsNone(rows[0]["base"]["detail"]["rating"]["points"])
+        self.assertEqual(rows[0]["base"]["coverage"],98)
+        self.assertEqual(remaining[0]["reason"],"missing_actual_source")
+        self.assertEqual(exceptions,[])
+        status,rr=decide(rows,p,{"base":True,"leading":True},set(),remaining)
+        self.assertTrue(status[t]["combined"]["eligible"])
+        self.assertEqual(rr["base"][0]["score"],78)
+        self.assertAlmostEqual(rr["combined"][0]["score"],.6*78+.4*90)
+    def test_quarantine_preserves_other_errors(self):
+        t="008930";r=row(t,80,90)
+        r["base"]=aggregate({"x":{"weight":98,"points":78,"policy_zero":False},"rating":{"factor":"outlook","weight":2,"points":2,"policy_zero":False}})
+        key={"ticker":t,"family":"base","slot":"rating"}
+        issues=[{**key,"reason":"exact_source_time_review"},{**key,"reason":"formula_difference"}]
+        exception={**key,"reasons":["exact_source_time_review","provider_or_source_metadata"]}
+        rows,keep,ex,removed,_=quarantine_ratings([r],issues,[exception],{}, {})
+        self.assertEqual(removed,[])
+        self.assertEqual(keep,issues)
+        self.assertEqual(ex,[exception])
+        self.assertEqual(rows[0]["base"]["detail"]["rating"]["points"],2)
     def test_exact_hash_tie_and_local_issue(self):
         rows=[row("A",80,90),row("B",80,90),row("C",70,75)]
         p=certificates(rows);p["C","base","x"]["slot_sha256"]="bad"
