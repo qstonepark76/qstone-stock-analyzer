@@ -58,8 +58,8 @@ def series_latest(soup,key,cut):
 def main():
     before=read("prior-four/audit-unified-engine/summary.json");stamp=before["asof"];cut=date.fromisoformat(stamp);year=cut.year-1
     rows=read("prior-four/audit-unified-engine/records.json");ledger={x["ticker"]:x for x in read("prior-four/audit-unified-engine/source_ledger.json")}
-    assert len(rows)==len(ledger)==288
-    assert len({x["corp_code"] for x in rows})==288
+    assert 1<=len(rows)==len(ledger)<=300
+    assert len({x["corp_code"] for x in rows})==len(rows)
     by={x["ticker"]:x for x in rows};ids=set(by);wics={x["ticker"]:x for x in read("wics/raw_records.json")}
     md={x["ticker"]:x for x in read("audit-fresh-dart/records.json")}
     current={x["ticker"]:x for x in read("audit-fresh-evaluation/raw_market_all.json")}

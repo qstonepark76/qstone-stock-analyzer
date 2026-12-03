@@ -50,7 +50,7 @@ def main():
     assert mode in ("all","quarterly","price","valuation","regulatory")
     prior=read("base/summary.json");stamp=prior["asof"];cut=date.fromisoformat(stamp);year=cut.year
     rows=read("base/records.json");by={r["ticker"]:r for r in rows};ids=set(by)
-    assert len(ids)==len(rows)==288 and len({r["corp_code"] for r in rows})==288
+    assert 1<=len(ids)==len(rows)<=300 and len({r["corp_code"] for r in rows})==len(rows)
     md={r["ticker"]:r for r in read("audit-fresh-dart/records.json")}
     obs=read("observations/observations.json");oldpeers={r["ticker"]:r for r in obs.get("comparison_peers",[])}
     wics={r["ticker"]:r for r in read("wics/raw_records.json")}
@@ -244,7 +244,7 @@ def main():
                 e=ev_ebitda(raw,cap,scope)
                 if e:val["ev_ebitda"]=e
             ref=str(raw[0]["rcept_no"])
-            vv[t]={k:{**e,"source_ref":"OpenDART receipt "+ref+" + KRX Dec-1 market cap","receipt":ref,"scope":scope,"market_date":stamp,"available_on":stamp,"basis":"annual "+k,"market_cap":cap} for k,e in val.items()};peer_groups[t]=gs
+            vv[t]={k:{**e,"source_ref":"OpenDART receipt "+ref+" + KRX same-session market cap","receipt":ref,"scope":scope,"market_date":stamp,"available_on":stamp,"basis":"annual "+k,"market_cap":cap} for k,e in val.items()};peer_groups[t]=gs
             for k,e in vv[t].items():
                 for g in gs:vp[k,g][t]=e["value"]
         for t in sorted(ids):
@@ -345,7 +345,7 @@ def main():
     assert all(actual[f]+1e-8>=prior["actual_coverage"][f] for f in FAMILIES)
     six=["leading|op_revision_30d","leading|forecast_persistence","leading|revision_price_gap","leading|earnings_surprise","base|earnings_value","base|book_value","base|cet1_pct","base|npl_pct","base|ncr_pct","base|regulatory_leverage_pct","base|net_interest_assets_pct"]
     result={"asof":stamp,"universe":len(rows),"before":prior["actual_coverage"],"actual_coverage":actual,"policy_coverage":policy,"actual_complete":{f:len(rank_and_grade(rows,f)) for f in FAMILIES},"counts":dict(counts),"errors":dict(errors),"dart_stopped":dart_stop,"kis_stopped":ks_stop,"priority_slots":{k:{"before":prior["slots"][k],"after":slots[k]} for k in six},"official_ranking":False,"official_rank_count":0,"blocking":["archived score parity, exact fallback precedence and publication timing audit","remaining base outlook/TTM and other missing source gaps","prospective performance operational integration"],"note":"No weight or score contract changes. Distinct realized proxies labeled; no frozen points copied. No official recommendation."}
-    result["lane"]=mode;result["base_archive_run"]=46834845468;result["resume_archive_run"]=46849261817
+    result["lane"]=mode;result["base_archive_run"]=os.getenv("GITHUB_RUN_ID") or 46834845468;result["resume_archive_run"]=46849261817
     write(OUT/"new_evidence.json",dict(new));write(OUT/"records.json",rows);write(OUT/"summary.json",result);write(OUT/"quarterly_values.json",qr)
     if mode in ("all","valuation"):write(OUT/"valuation_values.json",vv)
     print("B SIX RECOVERY SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)

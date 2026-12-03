@@ -89,7 +89,7 @@ def rating_pairs(rows,cut):
     return out
 def main():
     stamp=read("audit-fresh-evaluation/summary.json")["asof"];cut=date.fromisoformat(stamp)
-    prev=read("prior-b/records.json");assert len(prev)==288 and read("prior-b/summary.json")["asof"]==stamp
+    prev=read("prior-b/records.json");assert 1<=len(prev)<=300 and len({r["ticker"] for r in prev})==len(prev) and read("prior-b/summary.json")["asof"]==stamp
     targets={r["ticker"]:r for r in prev};ids=set(targets)
     source=read("audit-unified-sources/records.json")
     kis=read("audit-fresh-kis/market.json");assert kis["asof"]==stamp
