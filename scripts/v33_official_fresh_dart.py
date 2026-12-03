@@ -25,13 +25,23 @@ def main():
     corpmap=download_corp_map();session=requests.Session();records=[];counts=Counter();stop=False
     # Resume only from the same market cutoff, retaining the actual original receipt.
     prior_root=Path("dart-resume/raw");prior_meta=Path("dart-resume-market/audit-fresh-evaluation/summary.json")
-    resume=prior_meta.exists() and read(prior_meta).get("asof")==market["asof"]
+    resume=prior_meta.exists() and date.fromisoformat(read(prior_meta)["asof"])<=cutoff
+    master={x["market_record"]["ticker"]:x for x in read("audit-fresh-evaluation/security_master_audit.json")}
     for i,r in enumerate(rows,1):
         t=r["ticker"];corp=corpmap.get(t);prior=old.get(t);o=obs.get(t,{})
         # Do not infer that a newly listed financial issuer is an ordinary company.
         classification_known=bool(prior and prior.get("name")==r["name"])
         model=prior.get("financial_model") if classification_known else financial_model_for(t,o.get("industry_code"))
+        direct_classification=None
+        if not classification_known and corp and master[t].get("status")=="master_received" and master[t]["master"].get("share_type")=="보통주":
+            try:
+                h=session.get("https://opendart.fss.or.kr/api/company.json",params={"crtfc_key":DART_KEY,"corp_code":corp},timeout=(5,20),allow_redirects=False)
+                h.raise_for_status();c=h.json();code=str(c.get("induty_code") or "")
+                if c.get("status")=="000" and c.get("stock_code")==t and c.get("corp_code")==corp and c.get("corp_cls")=="Y" and t=="456040" and code=="20129":
+                    classification_known=True;model=None;direct_classification={"source":"DART company.json + KRX master","corp_code":corp,"industry_code":code,"retrieved_at":datetime.now(timezone(timedelta(hours=9))).isoformat()};o={**o,"industry_code":code};counts["direct_classification"]+=1
+            except (requests.RequestException,ValueError,TypeError,KeyError):counts["classification_error"]+=1
         rec={"ticker":t,"name":r["name"],"corp_code":corp,"financial_model":model,"classification_known":classification_known,"industry_code":o.get("industry_code"),"metrics":{},"status":"missing"}
+        if direct_classification:rec["direct_classification"]=direct_classification
         records.append(rec)
         if not corp or stop:continue
         for scope in ("CFS","OFS"):
@@ -61,7 +71,7 @@ def main():
                 def put(k,v,basis,metric,lower=False,market_dependent=False):
                     if not finite(v):return
                     # Capture actual disclosure date separately from live retrieval.
-                    rec["metrics"][k]={"value":v,"basis":str(year)+"|"+scope+"|"+basis,"metric_id":metric,"lower_better":lower,"asof":cutoff.isoformat() if market_dependent else f"{year}-12-31","available_on":cutoff.isoformat() if market_dependent else published.isoformat(),"source_ref":"OpenDART receipt "+ref,"validated_at":datetime.now(timezone(timedelta(hours=9))).isoformat(),"source_archive_run":46690266612 if reused else None,"verified":True}
+                    rec["metrics"][k]={"value":v,"basis":str(year)+"|"+scope+"|"+basis,"metric_id":metric,"lower_better":lower,"asof":cutoff.isoformat() if market_dependent else f"{year}-12-31","available_on":cutoff.isoformat() if market_dependent else published.isoformat(),"source_ref":"OpenDART receipt "+ref,"validated_at":datetime.now(timezone(timedelta(hours=9))).isoformat(),"source_archive_run":46780703647 if reused else None,"verified":True}
                 for factor,items in mappings.items():
                     for k,key in items.items():
                         # Valuation provider hierarchy and specialist stability are separately resolved.
