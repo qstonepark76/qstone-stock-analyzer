@@ -128,8 +128,9 @@ def main():
     for m in top:
         t=m["ticker"];a=da[t];p=old.get(t);o=by.get(t,{})
         reason=None
-        if master[t]["master"].get("share_type")!="보통주":reason="non_common"
-        elif not a.get("classification_known") or not p or p.get("name")!=m["name"]:reason="classification_pending"
+        if master[t].get("status")!="master_received":reason="security_master_pending"
+        elif master[t]["master"].get("share_type")!="보통주":reason="non_common"
+        elif not a.get("classification_known") or not ((p and p.get("name")==m["name"]) or (a.get("direct_classification",{}).get("corp_code")==a.get("corp_code") and a.get("name")==m["name"])):reason="classification_pending"
         elif not a.get("corp_code"):reason="legal_issuer_pending"
         elif a["corp_code"] in seen_corp:reason="duplicate_issuer"
         if reason:
