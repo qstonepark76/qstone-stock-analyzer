@@ -69,6 +69,10 @@ def main():
                     stats["positive_direct_curve"]+=1
                 else:
                     todo.append({"ticker":t,"family":f,"slot":k,"actual_complete":r[f]["coverage"]==100,"combined_complete":r["combined"]["coverage"]==100,"alternative":z.get("alternative_metric"),"known_issues":sorted(issues[key]),"needed":"explicit origin, availability, formula, hierarchy and peer dependency proof"})
+    from v33_strategy_source_proofs import extend
+    extended,fallback_checks=extend(rows,src,stamp,issues,proofs)
+    stats.update(extended)
+    todo=[x for x in todo if (x["ticker"],x["family"],x["slot"]) not in proofs]
     latest=read("latest-confirmation/audit-fresh-evaluation/summary.json")
     current=read("latest-confirmation/audit-fresh-evaluation/raw_market_top300.json") if latest.get("asof") else []
     original=read("market/audit-fresh-evaluation/raw_market_top300.json")
@@ -86,7 +90,7 @@ def main():
     # Prioritize fully populated strategies, then the remaining missing stocks.
     todo.sort(key=lambda x:(not x["combined_complete"],not x["actual_complete"],x["ticker"],x["family"],x["slot"]))
     counts={f:sum(status[t][f]["local_pass"] for t in ids) for f in FAMILIES}
-    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"certificate_methods":dict(stats),"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["full positive slot and peer evidence","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Independent B admission implementation, no production publication; no certification from absence of diagnostic issues. Unknown issuer remains excluded until independently verified."}
+    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["full positive slot and peer evidence","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Independent B admission implementation, no production publication; no certification from absence of diagnostic issues. Unknown issuer remains excluded until independently verified."}
     write(OUT/"summary.json",result);write(OUT/"positive_slot_certificates.json",list(proofs.values()));write(OUT/"remediation_queue.json",todo);write(OUT/"per_strategy_status.json",status);write(OUT/"eligible_ranks.json",{"asof":stamp,"official_ranking":result["official_ranking"],"records":ranks})
     print("B STRATEGY ADMISSION SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
