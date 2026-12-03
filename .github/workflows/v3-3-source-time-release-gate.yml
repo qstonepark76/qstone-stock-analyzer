@@ -1,0 +1,136 @@
+name: Q Stone Park source evidence and ticker recovery
+on:
+  pull_request:
+    branches: [v3-3-stage7-final-audit]
+    paths:
+      - 'scripts/v33_source_time_release_gate.py'
+      - 'scripts/v33_ticker_remediation.py'
+      - '.github/workflows/v3-3-source-time-release-gate.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source_evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-integrated
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: integrated
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage4-7-audit
+          run-id: 47010174108
+          github-token: ${{ github.token }}
+          path: prior-audit
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-followup-audit
+          run-id: 47022332449
+          github-token: ${{ github.token }}
+          path: followup
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-priority-four
+          run-id: 46827539912
+          github-token: ${{ github.token }}
+          path: four
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: audit-fresh-dart
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - name: Capture actual GitHub archive creation records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/46051543687/artifacts" > /tmp/observations.json
+          gh api "repos/${{ github.repository }}/actions/runs/46780703647/artifacts" > /tmp/market-dart.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          out={}
+          for key,file,name,run in [
+            ("market","market-dart","v33-official-fresh-market",46780703647),
+            ("dart","market-dart","v33-official-fresh-dart",46780703647),
+            ("observations","observations","leading-industry-margin-recovery-evidence",46051543687)]:
+            a=[x for x in json.loads(Path("/tmp/"+file+".json").read_text())["artifacts"] if x["name"]==name and not x["expired"]]
+            assert len(a)==1
+            out[key]={**{k:a[0][k] for k in ("id","created_at","expired")},"run_id":run}
+          Path("artifact-metadata.json").write_text(json.dumps(out))
+          PY
+      - name: Reconcile source evidence and produce per-ticker recovery manifest
+        run: |
+          python -m py_compile scripts/v33_source_time_release_gate.py scripts/v33_ticker_remediation.py
+          python -u scripts/v33_source_time_release_gate.py
+          python -u scripts/v33_ticker_remediation.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-time-ticker-remediation
+          path: audit-source-time/
+          retention-days: 30
+  latest_market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    concurrency:
+      group: v33-kis-readonly-token
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Intake latest confirmed market and issuer master
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          python -u scripts/v33_official_fresh_market.py
+          python -u scripts/v33_official_security_master.py
+          python -u scripts/v33_official_market_window.py
+      - name: Recollect exact-session adjusted prices and investor flows
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-gate-latest-market-input
+          path: |
+            audit-fresh-evaluation/
+            fresh-market-input/
+            audit-fresh-kis/
+          retention-days: 30
