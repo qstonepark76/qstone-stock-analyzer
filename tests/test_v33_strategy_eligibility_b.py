@@ -38,6 +38,28 @@ class Admission(unittest.TestCase):
         self.assertEqual({x["reason"] for x in keep},{"exact_source_time_review","formula_difference"})
         _,ranks=decide(rows,{},{"base":True,"leading":True},set(),keep)
         self.assertEqual(ranks["base"],[])
+    def test_policy_source_acceptance_distinct_from_independent_proof(self):
+        rows=[row("A",80,90)];p=certificates(rows)
+        del p["A","base","x"]
+        q={("A","base","x"):{"slot_sha256":digest(rows[0]["base"]["detail"]["x"]),"status":"policy_accepted_basic_checks_passed_not_independent_certificate"}}
+        _,rr=decide(rows,p,{"base":True,"leading":True},set(),[],q)
+        self.assertEqual(len(rr["combined"]),1)
+        _,rr=decide(rows,p,{"base":True,"leading":True},set(),[{"ticker":"A","family":"base","slot":"x","reason":"exact_source_time_review"}],q)
+        self.assertEqual(rr["combined"],[])
+        q["A","base","x"]["slot_sha256"]="tampered"
+        _,rr=decide(rows,p,{"base":True,"leading":True},set(),[],q)
+        self.assertEqual(rr["base"],[])
+    def test_basic_source_checks(self):
+        from v33_exception_source_policy import check
+        from datetime import date,datetime,timezone
+        t="000150";ref="https://navercomp.wisereport.co.kr/v3/company/c1010001.aspx?cmp_cd="+t
+        z={"points":1.0,"weight":2,"source_ref":ref,"policy_zero":False,"evidence":{"value":2.25,"provider_rating":4.0,"date":"2026-11-30","retrieved_at":"2026-12-03T08:00:00+00:00","source_ref":ref,"basis":"published 1-5 mapped to 0-3"}}
+        args=(date(2026,12,2),datetime(2026,12,3,9,tzinfo=timezone.utc),{}, {},[],False)
+        self.assertEqual(check(t,"rating",z,*args)[1],[])
+        z["evidence"]["provider_rating"]=8
+        self.assertIn("rating_unit_mismatch",check(t,"rating",z,*args)[1])
+        z["evidence"]["date"]="2026-12-04"
+        self.assertIn("invalid_or_future_observation",check(t,"rating",z,*args)[1])
     def test_exact_hash_tie_and_local_issue(self):
         rows=[row("A",80,90),row("B",80,90),row("C",70,75)]
         p=certificates(rows);p["C","base","x"]["slot_sha256"]="bad"
