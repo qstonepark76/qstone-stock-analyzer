@@ -76,13 +76,17 @@ def main():
     fresh=latest.get("asof")==stamp and latest.get("status")=="raw_market_collected" and len(current)==len(original)==300 and exact(current)==exact(original)
     # Shared population and peer consistency still require positive certification.
     # Do not treat the prior diagnostic as a shared dependency certificate.
-    shared={f:False for f in ("base","leading")}
-    shared_blockers={f:([] if fresh else ["newest_confirmed_session_changed_or_unavailable"])+["shared_comparison_population_and_source_dependency_certificate_missing"] for f in shared}
+    rank_contract=c.get("candidate_rank_contract_pass") is True
+    # Shared market and rank contract gate; individual proof must cover every
+    # actual peer dependency, including population membership. An unresolved
+    # issuer cannot enter a certified peer pool; no peer proofs are inferred.
+    shared={f:bool(fresh and rank_contract) for f in ("base","leading")}
+    shared_blockers={f:([] if fresh else ["newest_confirmed_session_changed_or_unavailable"])+([] if rank_contract else ["rank_contract_not_verified"]) for f in shared}
     status,ranks=decide(rows,proofs,shared,set(c["identity_issues"]),remaining)
     # Prioritize fully populated strategies, then the remaining missing stocks.
     todo.sort(key=lambda x:(not x["combined_complete"],not x["actual_complete"],x["ticker"],x["family"],x["slot"]))
     counts={f:sum(status[t][f]["local_pass"] for t in ids) for f in FAMILIES}
-    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"certificate_methods":dict(stats),"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"stage7_official_complete":all(len(ranks[f])>=15 for f in FAMILIES),"source_sha256":a["source_sha256"],"note":"Independent B admission implementation, no production publication; no certification from absence of diagnostic issues. Unknown issuer remains excluded until independently verified."}
+    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"certificate_methods":dict(stats),"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["full positive slot and peer evidence","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Independent B admission implementation, no production publication; no certification from absence of diagnostic issues. Unknown issuer remains excluded until independently verified."}
     write(OUT/"summary.json",result);write(OUT/"positive_slot_certificates.json",list(proofs.values()));write(OUT/"remediation_queue.json",todo);write(OUT/"per_strategy_status.json",status);write(OUT/"eligible_ranks.json",{"asof":stamp,"official_ranking":result["official_ranking"],"records":ranks})
     print("B STRATEGY ADMISSION SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
