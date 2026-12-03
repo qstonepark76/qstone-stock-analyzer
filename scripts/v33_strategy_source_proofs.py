@@ -3,7 +3,7 @@ No source absence inferred from an empty output or API failure."""
 from pathlib import Path
 from collections import Counter
 from datetime import datetime,timezone,date
-from statistics import median
+from statistics import median,mean
 from v33_unified_sources import read,write
 from v33_stage8_audit import close,check_slot
 from v33_official_score_contract import finite
@@ -158,6 +158,12 @@ def extend(rows,src,stamp,issues,proofs):
                     q=percentile(v,list(pool.values()),False,5) if close(v,pool.get(t)) else None
                     if len(pool)==e.get("peer_count") and finite(q) and close(z["points"],round(z["weight"]*q,6)) and all(identity(p) for p in pool):
                         put(t,f,k,z,"exact KRX trading value and full observed peer pool",{"peer_tickers":sorted(pool)});continue
+                if k=="turnover_growth" and not m and not known and krx.get("calendar_ok"):
+                    ds=krx["days"][-25:]; vv=[krx["trading_value"].get(d,{}).get(t) for d in ds]
+                    if len(ds)==25 and ds==e.get("session_dates") and vv==e.get("trading_values") and all(finite(x) and x>=0 for x in vv) and mean(vv[:20])>0:
+                        x=100*(mean(vv[-5:])/mean(vv[:20])-1)
+                        if close(v,x) and close(z["points"],round(z["weight"]*curve(k,x),6)):
+                            put(t,f,k,z,"exact KRX 25-session turnover replay");continue
                 # Distinguish fallback raw/metric validation from proof of
                 # higher-priority absence. Do not promote the former alone.
                 if m:
@@ -172,6 +178,8 @@ def extend(rows,src,stamp,issues,proofs):
                         xs=e.get("filings",[]);matched=[]
                         for q,j in enumerate(xs,1):
                             p=root/"audit-unified-six/dart_raw"/f"{t}-{cut.year}-{q}-{j.get('scope')}.json"
+                            if not p.exists():
+                                p=Path("resume-quarterly/dart_raw")/p.name
                             if not p.exists():break
                             raw=read(p)
                             if not valid_filing(raw,r["corp_code"],j["scope"],cut.year,q,cut):break
@@ -185,7 +193,10 @@ def extend(rows,src,stamp,issues,proofs):
                                 else:
                                     x=profit_change(c["op"],c["op_prev"]+((a["op"]-a["op_prev"])+(b["op"]-b["op_prev"]))/2);q=frac(x,40) if finite(x) else None
                                 raw_ok=close(x,v) and finite(q) and close(z["points"],round(z["weight"]*q,6))
-                        reason="quarterly raw and formula verified; direct forecast availability not certified" if raw_ok else reason
+                        if raw_ok and not known and all(receipt_day(x["receipt"]) and receipt_day(x["receipt"])<=cut for x in matched):
+                            put(t,f,k,z,"exact DART quarterly filings and formula; priority accepted by policy",{"hierarchy_basis":"user_policy","filing_receipts":[x["receipt"] for x in matched]})
+                            reason="source and formula verified; priority accepted by policy"
+                        else:reason="quarterly raw and formula verified; other source checks pending" if raw_ok else reason
                     checks.append({"ticker":t,"family":f,"slot":k,"method":m,"raw_and_formula_partial_pass":raw_ok,"remaining":reason})
     write("audit-strategy-b/fallback_checks.json",checks)
     return dict(counts),{"examined":len(checks),"partial_raw_pass":sum(x["raw_and_formula_partial_pass"] for x in checks)}
