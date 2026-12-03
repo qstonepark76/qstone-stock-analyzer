@@ -19,6 +19,23 @@ class Admission(unittest.TestCase):
         self.assertEqual([x["ticker"] for x in ranks["base"]],["B","A"])
         self.assertEqual([x["ticker"] for x in ranks["leading"]],["C","A"])
         self.assertEqual([x["ticker"] for x in ranks["combined"]],["A"])
+    def test_missing_data_not_ineligible_and_partial_points_not_rescaled(self):
+        rows=[row("A",80,90),row("B",90,None),row("C",None,95)]
+        rows[0]["base"]=aggregate({"x":{"weight":60,"points":48,"policy_zero":False},"missing":{"weight":40,"points":None,"policy_zero":False}})
+        rows[0]["combined"]=combine(rows[0]["base"],rows[0]["leading"])
+        missing=[{"ticker":"A","family":"base","slot":"missing","reason":"missing_actual_source"},{"ticker":"B","family":"leading","slot":"y","reason":"missing_actual_source"}]
+        status,rr=decide(rows,certificates(rows),{"base":True,"leading":True},set(),missing)
+        self.assertTrue(status["A"]["combined"]["eligible"])
+        self.assertTrue(status["B"]["leading"]["eligible"])
+        self.assertFalse(status["B"]["leading"]["ranking_ready"])
+        self.assertEqual(rr["base"][1]["score"],48)
+        self.assertEqual(rr["base"][1]["coverage"],60)
+        self.assertEqual(rr["base"][1]["score_basis"],"observed_weighted_points_only")
+        self.assertAlmostEqual(rr["combined"][0]["score"],64.8)
+        status,rr=decide(rows,certificates(rows),{"base":True,"leading":True},set(),missing+[{"ticker":"A","family":"base","slot":"x","reason":"formula_difference"}])
+        self.assertFalse(status["A"]["base"]["eligible"])
+        self.assertTrue(status["A"]["leading"]["eligible"])
+        self.assertFalse(status["A"]["combined"]["eligible"])
     def test_missing_proof_and_shared_gate(self):
         rows=[row("A",80,90),row("B",70,75)];p=certificates(rows)
         del p["A","base","x"];p["B","leading","y"]["peer_dependencies"]=False
