@@ -14,7 +14,8 @@ from final_leading_model import score_groups,CURVES
 from v33_final_eligibility_certification import dt
 OUT=Path("audit-strategy-b")
 def digest(x):return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()).hexdigest()
-def decide(rows,proofs,shared,identity,issues):
+def decide(rows,proofs,shared,identity,issues,policy=None):
+    policy=policy or {}
     """All positive certificates are bound to the exact slot bytes.
     Shared flags are per family; combined needs both. No zero filling."""
     by=defaultdict(list);status={};allowed={f:[] for f in FAMILIES}
@@ -28,7 +29,9 @@ def decide(rows,proofs,shared,identity,issues):
             for k,z in r[f]["detail"].items():
                 p=proofs.get((t,f,k),{})
                 if not finite(z["points"]):continue
-                if not (p.get("slot_sha256")==digest(z) and all(p.get(x) is True for x in ("formula","origin","timing","hierarchy","peer_dependencies"))):
+                q=policy.get((t,f,k),{})
+                policy_ok=q.get("slot_sha256")==digest(z) and q.get("status")=="policy_accepted_basic_checks_passed_not_independent_certificate"
+                if not (p.get("slot_sha256")==digest(z) and all(p.get(x) is True for x in ("formula","origin","timing","hierarchy","peer_dependencies"))) and not policy_ok:
                     missing.append(k)
             if missing:reasons.append("positive_slot_certificate_missing")
             local=not reasons
@@ -96,11 +99,21 @@ def main():
     # issuer cannot enter a certified peer pool; no peer proofs are inferred.
     shared={f:bool(fresh and rank_contract) for f in ("base","leading")}
     shared_blockers={f:([] if fresh else ["newest_confirmed_session_changed_or_unavailable"])+([] if rank_contract else ["rank_contract_not_verified"]) for f in shared}
-    status,ranks=decide(rows,proofs,shared,set(c["identity_issues"]),remaining)
+    from v33_exception_source_policy import admit
+    wics={r["ticker"]:r.get("wics",{}).get("code") for r in read("wics/raw_records.json")}
+    market={r["ticker"]:r for r in original}
+    assert sum(finite(z["points"]) for r in rows for f in ("base","leading") for z in r[f]["detail"].values())==a["formula_counts"]["actual"]
+    assert a["formula_counts"].get("formula_difference",0)==0
+    assert not any(x["reason"] in ("independent_formula_unverified","formula_difference") for x in remaining)
+    policy,exceptions=admit(rows,proofs,issues,set(c["identity_issues"]),market,wics,stamp,a["evaluation_timestamp"])
+    status,ranks=decide(rows,proofs,shared,set(c["identity_issues"]),remaining,policy)
+    write(OUT/"policy_accepted_sources.json",list(policy.values()))
+    write(OUT/"source_policy_exceptions.json",exceptions)
+    todo=[x for x in todo if (x["ticker"],x["family"],x["slot"]) not in policy]
     # Prioritize fully populated strategies, then the remaining missing stocks.
     todo.sort(key=lambda x:(not x["combined_complete"],not x["actual_complete"],x["ticker"],x["family"],x["slot"]))
     counts={f:sum(status[t][f]["local_pass"] for t in ids) for f in FAMILIES}
-    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"priority_review_policy":"user_accepted_exception_based","priority_policy_accepted_count":len(accepted),"stage5_policy_complete":not any(x["reason"] in ("independent_formula_unverified","formula_difference","fallback_higher_priority_admission_review","higher priority existing observed slot changed") for x in remaining),"stage5_independent_priority_certification_complete":False,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["full positive slot and peer evidence","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"User policy waives separate fallback priority review, not source, timing, formula or peer proofs. Unknown issuer excluded. No production publication."}
+    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"source_policy_accepted_count":len(policy),"source_policy_accepted_total":len(proofs)+len(policy),"source_policy_exception_count":len(exceptions),"source_policy_exception_reasons":dict(Counter(reason for x in exceptions for reason in x["reasons"])),"source_policy_exception_slots":dict(Counter(x["family"]+"|"+x["slot"] for x in exceptions)),"source_policy":"exception_based_basic_checks","stage6_policy_complete":not exceptions and all(shared.values()),"stage6_independent_certification_complete":len(proofs)==a["formula_counts"]["actual"],"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"priority_review_policy":"user_accepted_exception_based","priority_policy_accepted_count":len(accepted),"stage5_policy_complete":not any(x["reason"] in ("independent_formula_unverified","formula_difference","fallback_higher_priority_admission_review","higher priority existing observed slot changed") for x in remaining),"stage5_independent_priority_certification_complete":False,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["remaining source exceptions and market freshness if applicable","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Separate independent evidence and user-policy admission after basic error checks. Known errors, missing data and unknown issuer excluded. Core strategy rankings use admitted companies only. No production publication."}
     write(OUT/"summary.json",result);write(OUT/"positive_slot_certificates.json",list(proofs.values()));write(OUT/"remediation_queue.json",todo);write(OUT/"per_strategy_status.json",status);write(OUT/"eligible_ranks.json",{"asof":stamp,"official_ranking":result["official_ranking"],"records":ranks})
     print("B STRATEGY ADMISSION SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
