@@ -39,12 +39,21 @@ def decide(rows,proofs,shared,identity,issues):
         if out["combined"]["eligible"]:allowed["combined"].append(r)
         status[t]=out
     return status,{f:rank_and_grade(allowed[f],f) for f in FAMILIES}
+def exception_policy(rows,remaining):
+    """User-approved waiver of separate alternative priority review only."""
+    by={r["ticker"]:r for r in rows};accepted=[];keep=[]
+    for x in remaining:
+        z=by[x["ticker"]][x["family"]]["detail"].get(x["slot"],{})
+        if x["reason"]=="fallback_higher_priority_admission_review" and z.get("alternative_metric") and finite(z.get("points")) and not z.get("policy_zero"):
+            accepted.append({**x,"alternative_metric":z["alternative_metric"],"slot_sha256":digest(z),"status":"accepted_by_user_policy_not_independently_verified"})
+        else:keep.append(x)
+    return keep,accepted
 def main():
     root=Path("integration");p=root/"audit-unified-six/records.json";a=read(root/"audit-latest-gate/summary.json");c=read("certification/summary.json")
     assert hashlib.sha256(p.read_bytes()).hexdigest()==a["source_sha256"]
     stamp=a["asof"];cut=date.fromisoformat(stamp);rows=normalize_rows(read(p));src=read(root/"audit-unified-engine/source_ledger.json");sb={r["ticker"]:r for r in src}
     ids={r["ticker"] for r in rows};assert ids==set(sb) and len(ids)==len(rows)==len({r["corp_code"] for r in rows})==a["universe"]==c["universe"] and c["asof"]==stamp
-    remaining=read("certification/remaining.json");issues=defaultdict(set)
+    remaining,accepted=exception_policy(rows,read("certification/remaining.json"));issues=defaultdict(set)
     for x in remaining:issues[x["ticker"],x["family"],x["slot"]].add(x["reason"])
     kis=read("market/audit-fresh-kis/market.json");assert kis["asof"]==stamp and "direct source" in kis["basis"]
     metadata=read("market-artifact.json");now=datetime.now(timezone.utc)
@@ -71,6 +80,7 @@ def main():
                     todo.append({"ticker":t,"family":f,"slot":k,"actual_complete":r[f]["coverage"]==100,"combined_complete":r["combined"]["coverage"]==100,"alternative":z.get("alternative_metric"),"known_issues":sorted(issues[key]),"needed":"explicit origin, availability, formula, hierarchy and peer dependency proof"})
     from v33_strategy_source_proofs import extend
     extended,fallback_checks=extend(rows,src,stamp,issues,proofs)
+    write(OUT/"policy_accepted_alternatives.json",accepted)
     stats.update(extended)
     todo=[x for x in todo if (x["ticker"],x["family"],x["slot"]) not in proofs]
     latest=read("latest-confirmation/audit-fresh-evaluation/summary.json")
@@ -90,7 +100,7 @@ def main():
     # Prioritize fully populated strategies, then the remaining missing stocks.
     todo.sort(key=lambda x:(not x["combined_complete"],not x["actual_complete"],x["ticker"],x["family"],x["slot"]))
     counts={f:sum(status[t][f]["local_pass"] for t in ids) for f in FAMILIES}
-    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["full positive slot and peer evidence","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"Independent B admission implementation, no production publication; no certification from absence of diagnostic issues. Unknown issuer remains excluded until independently verified."}
+    result={"approved_mode":"B","asof":stamp,"latest_confirmed_session":latest.get("asof"),"fresh_market_identity":fresh,"universe":len(rows),"actual_coverage":a["actual_coverage"],"actual_complete":a["actual_complete"],"positive_slot_certificates":len(proofs),"certificate_methods":dict(stats),"fallback_checks":fallback_checks,"priority_review_policy":"user_accepted_exception_based","priority_policy_accepted_count":len(accepted),"stage5_policy_complete":not any(x["reason"] in ("independent_formula_unverified","formula_difference","fallback_higher_priority_admission_review","higher priority existing observed slot changed") for x in remaining),"stage5_independent_priority_certification_complete":False,"local_pass_counts":counts,"shared_pass":shared,"shared_blockers":shared_blockers,"eligible_counts":{f:len(ranks[f]) for f in FAMILIES},"official_rank_count":len(ranks["base"]),"official_rank_counts":{f:len(ranks[f]) for f in FAMILIES},"official_ranking":any(ranks.values()),"core_strategy_ranks_ready":all(bool(ranks[f]) for f in FAMILIES),"stage7_official_complete":False,"stage7_remaining":["full positive slot and peer evidence","sector and factor strategy eligibility validation"],"source_sha256":a["source_sha256"],"note":"User policy waives separate fallback priority review, not source, timing, formula or peer proofs. Unknown issuer excluded. No production publication."}
     write(OUT/"summary.json",result);write(OUT/"positive_slot_certificates.json",list(proofs.values()));write(OUT/"remediation_queue.json",todo);write(OUT/"per_strategy_status.json",status);write(OUT/"eligible_ranks.json",{"asof":stamp,"official_ranking":result["official_ranking"],"records":ranks})
     print("B STRATEGY ADMISSION SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)
 if __name__=="__main__":main()
