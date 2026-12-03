@@ -1,0 +1,116 @@
+name: Q Stone Park stages 4-8 audit and design review
+on:
+  pull_request:
+    branches: [v3-3-six-resume]
+    paths:
+      - 'scripts/v33_stage8_audit.py'
+      - 'scripts/build_v33_stage8_preview.py'
+      - '.github/workflows/v3-3-stage8-validation.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - name: Compile stage audit and design scripts
+        run: python -m py_compile scripts/v33_stage8_audit.py scripts/build_v33_stage8_preview.py
+      - name: Require successful upstream six-lane integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 47008377702 --repo "${{ github.repository }}" --exit-status --interval 30
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-integrated
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: integrated
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-priority-four
+          run-id: 46827539912
+          github-token: ${{ github.token }}
+          path: four
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: audit-fresh-dart
+      - name: Recheck final coverage, formulas, identity, dates and candidate grades
+        run: python -u scripts/v33_stage8_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage4-7-audit
+          path: audit-stage8/
+          retention-days: 30
+  design_review:
+    needs: audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage4-7-audit
+          path: audit-stage8
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-integrated
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: integrated
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - name: Build non-production design review only
+        run: python -u scripts/build_v33_stage8_preview.py
+      - name: Verify inline JS syntax and snapshot integrity
+        run: |
+          python - <<'PY'
+          import re,json
+          from pathlib import Path
+          p=Path("stage8-preview")
+          s=(p/"v33-dashboard.html").read_text()
+          scripts=re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>",s,re.S)
+          assert scripts
+          Path("/tmp/stage8.js").write_text("\n".join(scripts))
+          d=json.loads((p/"data/v33-dashboard.json").read_text())
+          assert d["official_ranking"] is False and len(d["records"])==d["count"]
+          PY
+          node --check /tmp/stage8.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage8-dashboard-design-preview
+          path: stage8-preview/
+          retention-days: 30
