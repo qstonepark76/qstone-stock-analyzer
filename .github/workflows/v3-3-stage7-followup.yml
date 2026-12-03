@@ -1,0 +1,70 @@
+name: Q Stone Park stage 5-7 follow-up audit
+on:
+  pull_request:
+    branches: [v3-3-validation-stage8]
+    paths:
+      - 'scripts/v33_stage7_followup.py'
+      - '.github/workflows/v3-3-stage7-followup.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-integrated
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: integrated
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage4-7-audit
+          run-id: 47010174108
+          github-token: ${{ github.token }}
+          path: prior-audit
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-base-recovery
+          run-id: 46834845468
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-priority-four
+          run-id: 46827539912
+          github-token: ${{ github.token }}
+          path: four
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: audit-fresh-dart
+      - name: Compile audit
+        run: python -m py_compile scripts/v33_stage7_followup.py
+      - name: Verify remaining formulas, retained sources, disclosure evidence and OCI
+        env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/v33_stage7_followup.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-followup-audit
+          path: audit-stage7-followup/
+          retention-days: 30
