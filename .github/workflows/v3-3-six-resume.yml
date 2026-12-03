@@ -1,0 +1,213 @@
+name: Q Stone Park B six priority resumable validation
+on:
+  pull_request:
+    branches: [v3-3-unified-replay]
+    paths:
+      - 'scripts/v33_unified_six_recovery.py'
+      - 'scripts/v33_integrate_six_resume.py'
+      - '.github/workflows/v3-3-six-resume.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source_lanes:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [quarterly, valuation, regulatory]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-base-recovery
+          run-id: 46834845468
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-six-recovery
+          run-id: 46849261817
+          github-token: ${{ github.token }}
+          path: resume
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: audit-fresh-dart
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - name: Verify formulas and syntax
+        run: |
+          python -m py_compile scripts/v33_unified_six_recovery.py scripts/v33_integrate_six_resume.py
+          PYTHONPATH=scripts python - <<'PY'
+          from v33_unified_six_recovery import ttm,frac,valid_filing
+          from datetime import date
+          def e(c,p):return {"current":c,"previous":p,"scope":"CFS","account":"OperatingIncomeLoss","currency":"KRW"}
+          z=ttm(e(100,80),e(90,70),e(70,50))
+          assert z["current"]==120 and z["previous"]==100
+          assert ttm(e(100,80),e(90,70),e(71,50)) is None
+          assert frac(0,40)==.5 and frac(80,40)==1
+          assert not valid_filing([], "00000001","CFS",2026,3,date(2026,12,1))
+          PY
+      - name: Run independent lane using validated cached source rows
+        env:
+          QSTONE_SIX_LANE: ${{ matrix.lane }}
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/v33_unified_six_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: six-resume-${{ matrix.lane }}
+          path: audit-unified-six/
+          retention-days: 30
+  price:
+    needs: source_lanes
+    if: always() && !cancelled()
+    concurrency:
+      group: v33-kis-readonly-token
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-base-recovery
+          run-id: 46834845468
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-six-recovery
+          run-id: 46849261817
+          github-token: ${{ github.token }}
+          path: resume
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: audit-fresh-dart
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-quarterly
+          path: quarterly
+      - name: Require completed quarterly inputs
+        run: |
+          test -f quarterly/summary.json
+          test -f quarterly/price_needs.json
+      - name: Reuse price checkpoints and finish matched fiscal windows
+        env:
+          QSTONE_SIX_LANE: price
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/v33_unified_six_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: six-resume-price
+          path: audit-unified-six/
+          retention-days: 30
+  integrate:
+    needs: [source_lanes, price]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-b-base-recovery
+          run-id: 46834845468
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-quarterly
+          path: quarterly
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-price
+          path: price
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-valuation
+          path: valuation
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-regulatory
+          path: regulatory
+      - name: Integrate validated disjoint slots without modifying the baseline
+        run: python -u scripts/v33_integrate_six_resume.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: six-resume-integrated
+          path: audit-six-integrated/
+          retention-days: 30
