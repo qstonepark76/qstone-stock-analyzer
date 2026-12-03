@@ -1,5 +1,5 @@
 import unittest
-from v33_strategy_eligibility_b import decide,digest
+from v33_strategy_eligibility_b import decide,digest,exception_policy
 from v33_official_score_contract import aggregate,combine
 def row(t,a,b):
     x=aggregate({"x":{"weight":100,"points":a,"policy_zero":False}})
@@ -28,6 +28,16 @@ class Admission(unittest.TestCase):
         self.assertEqual(ranks["combined"],[])
         _,ranks=decide(rows,certificates(rows),{"base":False,"leading":True},set(),[])
         self.assertEqual(ranks["base"],[]);self.assertEqual(len(ranks["leading"]),2)
+    def test_exception_policy_keeps_real_errors(self):
+        rows=[row("A",80,90)]
+        rows[0]["base"]["detail"]["x"]["alternative_metric"]="approved proxy"
+        issues=[{"ticker":"A","family":"base","slot":"x","reason":k} for k in ("fallback_higher_priority_admission_review","exact_source_time_review","formula_difference")]
+        keep,accepted=exception_policy(rows,issues)
+        self.assertEqual(len(accepted),1)
+        self.assertEqual(accepted[0]["status"],"accepted_by_user_policy_not_independently_verified")
+        self.assertEqual({x["reason"] for x in keep},{"exact_source_time_review","formula_difference"})
+        _,ranks=decide(rows,{},{"base":True,"leading":True},set(),keep)
+        self.assertEqual(ranks["base"],[])
     def test_exact_hash_tie_and_local_issue(self):
         rows=[row("A",80,90),row("B",80,90),row("C",70,75)]
         p=certificates(rows);p["C","base","x"]["slot_sha256"]="bad"
