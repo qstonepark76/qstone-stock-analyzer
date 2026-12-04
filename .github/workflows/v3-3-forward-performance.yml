@@ -11,7 +11,7 @@ on:
       - 'tests/test_v33_unified_engine.py'
       - '.github/workflows/v3-3-forward-performance.yml'
   pull_request:
-    branches: [v3-3-strategy-eligibility-b]
+    branches: [v3-3-final-eligibility-certification]
     paths:
       - 'scripts/v33_forward_performance.py'
       - 'tests/test_v33_forward_performance.py'
