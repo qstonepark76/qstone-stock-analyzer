@@ -41,6 +41,13 @@ class DirectClassificationTests(unittest.TestCase):
         self.assertIsNone(result["financial_model"])
         self.assertEqual(result["industry_code"], "35119")
 
+    def test_legal_entity_suffix_variants_match_the_same_issuer(self):
+        master, company = fixture()
+        company["corp_name"] = "주식회사 솔루엠"
+        self.assertIsNotNone(resolve_direct_classification("248070", "01159233", "솔루엠", master, company))
+        company["corp_name"] = "솔루엠(주)"
+        self.assertIsNotNone(resolve_direct_classification("248070", "01159233", "솔루엠", master, company))
+
     def test_non_common_security_is_rejected(self):
         master, company = fixture()
         master["master"]["share_type"] = "우선주"
