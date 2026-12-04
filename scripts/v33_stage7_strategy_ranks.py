@@ -52,7 +52,7 @@ def build(rows,status,core,wics):
     return {"top":top,"factor_rankings":full,"sectors":result,"sector_unclassified":unclassified}
 def main():
     p=Path("prior-admission/audit-strategy-b");s=read(p/"summary.json");rr=read(p/"sanitized_score_records.json");status=read(p/"per_strategy_status.json");ranks=read(p/"eligible_ranks.json")
-    assert s["stage6_policy_complete"] and s["core_strategy_ranks_ready"] and s["asof"]==ranks["asof"]
+    assert s["stage5_policy_complete"] and s["stage6_policy_complete"] and s["core_strategy_ranks_ready"] and s["asof"]==ranks["asof"]==s["latest_confirmed_session"]
     wics={x["ticker"]:x.get("wics",{}) for x in read("wics/raw_records.json")}
     result=build(rr,status,ranks["records"],wics)
     out={"asof":s["asof"],"universe":len(rr),"factor_rank_counts":{f:len(v) for f,v in result["factor_rankings"].items()},"factor_top10_counts":{f:len(result["top"][f]) for f in FACTORS},"core_top15_counts":{f:len(result["top"][f]) for f in FAMILIES},"sector_count":len(result["sectors"]),"sector_classified_count":sum(v["count"] for v in result["sectors"].values()),"sector_unclassified":result["sector_unclassified"],"sector_top5_counts":{k:len(v["top5"]) for k,v in result["sectors"].items()},"factor_sector_rank_validation_pass":True,"sector_classification_complete":not result["sector_unclassified"],"stage7_snapshot_complete":not result["sector_unclassified"],"rank_basis":"earned points / fixed maximum; no missing-weight rescaling; base eligible set; sector by archived WICS code; core grades unchanged","production_published":False}
