@@ -4,6 +4,11 @@ on:
     branches: [v3-3-final-eligibility-certification]
     paths:
       - 'scripts/v33_stage7_strategy_ranks.py'
+      - 'scripts/v33_preferred_sources.py'
+      - 'scripts/v33_unified_sources.py'
+      - 'scripts/v33_unified_base_recovery.py'
+      - 'scripts/v33_unified_engine.py'
+      - 'tests/test_v33_preferred_sources.py'
       - 'scripts/v33_official_fresh_dart.py'
       - '.github/workflows/v3-3-refreshed-final-certification.yml'
       - 'scripts/leading_market_inputs.py'
@@ -102,8 +107,13 @@ jobs:
           run-id: 46372073030
           github-token: ${{ github.token }}
           path: wics
-      - name: Collect forecasts for exact refreshed market date
-        run: python -u scripts/v33_unified_sources.py
+      - name: Collect Naver forecasts first and supplement missing fields from KIS
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_preferred_sources.py -v
+          python -u scripts/v33_unified_sources.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
