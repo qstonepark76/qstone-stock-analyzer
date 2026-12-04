@@ -102,6 +102,9 @@ class Admission(unittest.TestCase):
         self.assertFalse(is_actual_error("exact_source_time_review"))
         self.assertFalse(is_actual_error("provider_or_source_metadata"))
         self.assertFalse(is_actual_error("fallback_higher_priority_admission_review"))
+        self.assertFalse(is_actual_error("source_metadata_unverified"))
+        self.assertTrue(is_actual_error("metadata_mismatch"))
+        self.assertTrue(is_actual_error("issuer_identity_mismatch"))
 
     def test_only_objective_data_or_score_errors_are_rejected(self):
         args=(date(2026,12,2),datetime(2026,12,3,9,tzinfo=timezone.utc),{}, {},[],False)
