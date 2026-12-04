@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 from final_leading_model import finite,curve,percentile
 from v33_official_score_contract import aggregate,combine,rank_and_grade,FAMILIES
 from v33_unified_sources import read,write
-from v33_preferred_sources import page_identity_ok,preferred_date
+from v33_preferred_sources import page_identity_ok,preferred_date,chart_revision
 from v33_unified_priority_four import monthly
 from leading_naver_ajax_contract import HOST,KST,embedded
 from leading_naver_direct_ajax_probe import defaults
@@ -239,6 +239,7 @@ def main():
                         raw=get(ep,{**params,"flag":"5","acc_cd":"122700"},ref);b=json.loads(raw) if raw else None
                         if b is not None:write(OUT/"raw"/(t+"-net.json"),{"params":params,"annual":a,"net":b,"retrieved_at":datetime.now(KST).isoformat()})
                         z,why=net_revision(b,a,cut)
+                        z=z or chart_revision(b,cut,net=True)
                         if z:add(t,"earnings_revision",{**z,"date":stamp,"source_ref":HOST+ep+"?cmp_cd="+t+"&flag=5&acc_cd=122700","retrieved_at":datetime.now(KST).isoformat()},forecast_fraction("earnings_revision",z["value"],"broker_consensus"))
                         elif why:errors["net_"+why]+=1
                     except (ValueError,TypeError,KeyError):errors["net_parse_error"]+=1
