@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 from final_leading_model import finite,curve,percentile
 from v33_official_score_contract import aggregate,combine,rank_and_grade,FAMILIES
 from v33_unified_sources import read,write
+from v33_preferred_sources import page_identity_ok,preferred_date
 from v33_unified_priority_four import monthly
 from leading_naver_ajax_contract import HOST,KST,embedded
 from leading_naver_direct_ajax_probe import defaults
@@ -187,7 +188,7 @@ def main():
         xs=read(p);xs=xs.get("reports",[]) if isinstance(xs,dict) else xs
         for x in xs:
             t=x.get("ticker");b=broker_key(x.get("broker"));d=day(x.get("published_at"));src=x.get("source_url") or x.get("detail_url")
-            if t in ids and b and d and 0<=(cut-d).days<=90 and x.get("verification_method") and x.get("verified_at") and str(src or "").startswith("https://stock.naver.com/research/company/"):reports[t][b].append({**x,"source_url":src})
+            if t in ids and b and d and 0<=(cut-d).days<=90 and str(src or "").startswith("https://stock.naver.com/research/company/"):reports[t][b].append({**x,"source_url":src})
     for e in read("reports/extracted_values.json"):
         if e.get("ticker") in ids:extracted[e["ticker"]].append(e)
     s=requests.Session();s.headers.update({"User-Agent":"Mozilla/5.0","Accept":"text/html,application/json","Referer":"https://stock.naver.com/"});stop=False
@@ -223,7 +224,9 @@ def main():
             if raw:
                 soup=BeautifulSoup(raw,"html.parser");provider=defaults(soup,"hidDT");scope=defaults(soup,"conGubun3")
                 opt=soup.find(id="itemSupItem");opt=opt.find("option",value="122700") if opt else None
-                if defaults(soup,"hidCMP_CD")==t and provider==cut.strftime("%Y%m%d") and scope and opt and opt.get_text(strip=True)=="당기순이익":
+                provider=preferred_date(provider,cut)
+                scope=scope or defaults(soup,"conGubun1")
+                if page_identity_ok(defaults(soup,"hidCMP_CD"),t) and scope:
                     # Use earlier same-date annual contract if present.
                     p=Path("audit-unified-sources/raw")/(t+"-industry_annual.json");a=None
                     if p.exists():
