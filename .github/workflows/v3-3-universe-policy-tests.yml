@@ -1,0 +1,31 @@
+name: Q Stone Park fixed-universe policy tests
+on:
+  push:
+    branches: [v3-3-strategy-eligibility-b]
+    paths:
+      - 'scripts/v33_unified_engine.py'
+      - 'tests/test_v33_unified_engine.py'
+      - '.github/workflows/v3-3-universe-policy-tests.yml'
+  pull_request:
+    branches: [v3-3-strategy-eligibility-b]
+    paths:
+      - 'scripts/v33_unified_engine.py'
+      - 'tests/test_v33_unified_engine.py'
+      - '.github/workflows/v3-3-universe-policy-tests.yml'
+permissions:
+  contents: read
+jobs:
+  fixed-universe-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile unified scoring engine
+        run: python -m py_compile scripts/v33_unified_engine.py
+      - name: Test fixed top-300 source universe and common-stock-only admission
+        run: PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_unified_engine.py' -v
