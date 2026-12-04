@@ -1,0 +1,57 @@
+name: Q Stone Park DESIGN 05 read-only integration
+on:
+  pull_request:
+    branches: [v3-3-dashboard-design]
+    paths:
+      - 'v33-dashboard-design05-integrated.html'
+      - 'scripts/build_v33_design05_engine_preview.py'
+      - '.github/workflows/v3-3-design05-integration.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-final-certification
+          run-id: 47253160162
+          github-token: ${{ github.token }}
+          path: certification
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-market-input
+          run-id: 47241029759
+          github-token: ${{ github.token }}
+          path: market
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - name: Verify input contract and build read-only DESIGN 05 preview
+        run: python -u scripts/build_v33_design05_engine_preview.py
+      - name: Check JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          s=Path("design05-review/v33-dashboard.html").read_text()
+          Path("design05-review/check.js").write_text(re.search(r"<script>([\s\S]*?)</script>",s).group(1))
+          PY
+          node --check design05-review/check.js
+          rm design05-review/check.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: design05-engine-review
+          path: design05-review/
+          retention-days: 30
