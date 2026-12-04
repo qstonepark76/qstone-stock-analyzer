@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install unified-engine test dependencies
+        run: pip install requests beautifulsoup4 pymupdf
       - name: Compile performance tracker
         run: python -m py_compile scripts/v33_forward_performance.py
       - name: Verify immutable snapshots and forward-return calculations
