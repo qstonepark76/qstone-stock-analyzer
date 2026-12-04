@@ -15,6 +15,11 @@ def main():
     c=Path("certification")
     a=c/"audit-strategy-b"; g=c/"audit-stage7-strategies"
     summary=read(a/"summary.json"); ledger=read(a/"sanitized_score_records.json")
+    provenance=read(c/"artifact-metadata.json")
+    integration_source=provenance["integration"]
+    market_source=provenance["market"]
+    assert integration_source["run_id"] == market_source["run_id"]
+    assert market_source["expired"] is False
     eligibility=read(a/"per_strategy_status.json"); rankfile=read(a/"eligible_ranks.json")
     report=read(g/"summary.json"); rankings=read(g/"rankings.json")
     market=read("market/audit-fresh-evaluation/summary.json")
@@ -77,7 +82,7 @@ def main():
         v=market.get(k)
         return (v.get("close"),v.get("change_pct")) if isinstance(v,dict) else (v,market.get(k+"_change_pct"))
     k,kc=index("kospi");q,qc=index("kosdaq")
-    out={"schema":"qstone-v33-design05-engine-1","snapshot_status":"policy_admitted_pre_release","production_published":False,"market_asof":stamp,"count":n,"external_data_policy":external_data_policy,"market":{"kospi":k,"kospi_change_pct":kc,"kosdaq":q,"kosdaq_change_pct":qc},"actual":summary["actual_coverage"],"policy":{f:sum(r[f]["policy_coverage"] for r in rows)/n for f in FAMILIES},"factors":{k:{"pct":100*a/b} for k,(a,b) in totals.items()},"records":rows,"top":rankings["top"],"sectors":rankings["sectors"],"validation":{"independent":summary["positive_slot_certificates"],"policy_accepted":summary["source_policy_accepted_count"],"independent_certification_complete":summary["stage6_independent_certification_complete"],"source_run":47253160162,"source_sha256":summary["source_sha256"]},"performance_status":"not_validated"}
+    out={"schema":"qstone-v33-design05-engine-1","snapshot_status":"policy_admitted_pre_release","production_published":False,"market_asof":stamp,"count":n,"external_data_policy":external_data_policy,"market":{"kospi":k,"kospi_change_pct":kc,"kosdaq":q,"kosdaq_change_pct":qc},"actual":summary["actual_coverage"],"policy":{f:sum(r[f]["policy_coverage"] for r in rows)/n for f in FAMILIES},"factors":{k:{"pct":100*a/b} for k,(a,b) in totals.items()},"records":rows,"top":rankings["top"],"sectors":rankings["sectors"],"validation":{"independent":summary["positive_slot_certificates"],"policy_accepted":summary["source_policy_accepted_count"],"independent_certification_complete":summary["stage6_independent_certification_complete"],"source_run":integration_source["run_id"],"source_market_artifact_id":market_source["id"],"source_market_created_at":market_source["created_at"],"source_market_artifact_run_id":market_source["run_id"],"source_sha256":summary["source_sha256"]},"performance_status":"not_validated"}
     dest=Path("design05-review"); (dest/"data").mkdir(parents=True,exist_ok=True)
     (dest/"data/v33-dashboard.json").write_text(json.dumps(out,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     html=Path("v33-dashboard-design05-integrated.html").read_text(encoding="utf-8")
