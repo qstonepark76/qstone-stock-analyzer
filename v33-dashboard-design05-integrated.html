@@ -279,7 +279,7 @@ function renderPerformance(payload){
   if(noHistory){
     state.textContent="공식 추천 이력 없음";
     note.textContent="공식 추천 발표 이후 최초 종가부터 추적합니다. 실제 추천 이력 및 수정주가가 확보된 구간만 표시하며 과거 백테스트는 출시 필수조건이 아닙니다.";
-    chart.textContentContent="실제 공식 추천 코호트의 성과 데이터 연결 대기";
+    chart.textContent="실제 공식 추천 코호트의 성과 데이터 연결 대기";
   }else if(payload.status!=="evaluated"){
     state.textContent="공식 추천 이력 확보 · 성과 관측 기간 대기";
     note.textContent="공식 추천 스냅샷 "+payload.snapshot_count+"건 · 5/20/60거래일이 경과하지 않은 구간은 대기 상태로 표시합니다.";
