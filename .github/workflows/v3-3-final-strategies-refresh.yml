@@ -5,6 +5,9 @@ on:
     paths:
       - 'scripts/v33_stage7_strategy_ranks.py'
       - 'scripts/v33_preferred_sources.py'
+      - 'scripts/v33_archive_reuse.py'
+      - 'tests/test_v33_archive_reuse.py'
+      - 'scripts/v33_stage8_audit.py'
       - 'scripts/v33_unified_sources.py'
       - 'scripts/v33_unified_base_recovery.py'
       - 'scripts/v33_unified_engine.py'
@@ -267,6 +270,15 @@ jobs:
         with:
           name: stage7-refreshed-base
           path: audit-unified-base-recovery/
+          retention-days: 30
+      - name: Recompute existing archived observations and approved alternatives before new collection
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_archive_reuse.py -v
+          python -u scripts/v33_archive_reuse.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage7-archive-reuse
+          path: base/archive_reuse.json
           retention-days: 30
       - name: Apply approved six recovery lanes and recalculate full scores
         env:
