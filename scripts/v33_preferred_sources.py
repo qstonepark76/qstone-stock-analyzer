@@ -130,3 +130,63 @@ def supplement_kis(records,targets,cut,counts,errors):
             if e:
                 dest["op_forecast_growth"]={**e,"source_ref":HOST+"estimate-perform","provider":"KIS","date":stamp,"retrieved_at":datetime.now(KST).isoformat()}
                 counts["kis_gap|op_forecast_growth"]+=1
+
+def annual_forecast(raw,year):
+    # Fall back to equivalent fiscal labels; optional MAIN is not a gate.
+    if not isinstance(raw,dict):return {}
+    rows=raw.get("JsonData",raw.get("rows",[]))
+    if not isinstance(rows,list):return {}
+    values={}
+    for r in rows:
+        if not isinstance(r,dict):continue
+        label=str(r.get("YYMM") or r.get("period") or "")
+        m=re.fullmatch(r"\s*(20\d{2})[./-]?12\s*(?:\(?\s*([AEae]|실적|확정|추정|예상)\s*\)?)?\s*",label)
+        if not m:continue
+        y,kind=int(m[1]),m[2]
+        if y==year-1 and kind in ("E","e","추정","예상"):continue
+        if y==year and kind not in ("E","e","추정","예상"):continue
+        if y not in (year-1,year):continue
+        v=number(r.get("OP",r.get("영업이익")))
+        if finite(v):values.setdefault(y,set()).add(v)
+    if any(len(values.get(y,()))!=1 for y in (year-1,year)):return {}
+    a,b=(next(iter(values[y])) for y in (year-1,year))
+    return {"value":profit_growth(a,b),"actual":a,"forecast":b,"period_end":f"{year}-12-31","basis":"Naver annual operating-profit actual and estimate"}
+
+def chart_revision(raw,cut,net=False):
+    # Keep the existing 30-day comparison formula and observation-age rule.
+    # Header metadata may be absent or differently formatted, but a fiscal
+    # period and real dated values must be identifiable.
+    if not isinstance(raw,dict):return {}
+    chart=raw.get("chartData")
+    if not isinstance(chart,dict):return {}
+    key="CNS_FY1"
+    labels=[]
+    for container in (raw.get("chartHeader",[]),chart.get("data_yymm",[])):
+        if isinstance(container,dict):container=[container]
+        if isinstance(container,list):
+            labels.extend(str(r[key]) for r in container if isinstance(r,dict) and r.get(key) not in (None,""))
+    parsed=[]
+    for label in labels:
+        m=re.search(r"(20\d{2})",label)
+        if m:parsed.append(int(m[1]))
+    if not parsed or any(y!=cut.year for y in parsed):return {}
+    ds,vs=chart.get("TRD_DT"),chart.get(key)
+    if not isinstance(ds,list) or not isinstance(vs,list) or len(ds)!=len(vs):return {}
+    from leading_naver_consensus_expand import parse_day
+    hist={}
+    for d,v in zip(ds,vs):
+        day=parse_day(d)
+        if day is None:
+            try:day=datetime.strptime(str(d),"%Y%m%d").date()
+            except ValueError:continue
+        value=number(v)
+        if day<=cut and finite(value):hist.setdefault(day,set()).add(value)
+    def snap(end):
+        days=[d for d,values in hist.items() if 0<=(end-d).days<=7 and len(values)==1]
+        if not days:return None
+        d=max(days);return d,next(iter(hist[d]))
+    prior=cut-timedelta(days=30);a,b=snap(prior),snap(cut)
+    if not a or not b or b[0]<=prior:return {}
+    x,y=a[1],b[1];den=abs(x)+abs(y)
+    v=profit_growth(x,y) if net else 200*(y-x)/den if den else 0.
+    return {"value":v,"prior":x,"current":y,"prior_date":a[0].isoformat(),"current_date":b[0].isoformat(),"prior_cutoff":prior.isoformat(),"period_end":f"{cut.year}-12-31","basis":"Naver dated net-income consensus" if net else "Naver dated operating-profit consensus","source_kind":"broker_consensus"}
