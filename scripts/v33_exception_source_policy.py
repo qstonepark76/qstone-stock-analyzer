@@ -57,7 +57,7 @@ def check(t, k, z, cut, eval_at, market, wics, known_issues, identity_bad):
     """Basic data/score integrity only; external-source validity is presumed."""
     errors = [x for x in known_issues if is_actual_error(x)]
     e = z.get("evidence") or {}
-    value = e.get("value")
+    value = e.get("value", z.get("value"))
     points = z.get("points")
     weight = z.get("weight")
 

@@ -8,8 +8,8 @@ from v33_exception_source_policy import check,admit,is_actual_error
 from v33_official_score_contract import aggregate,combine
 
 def row(t,a,b):
-    x=aggregate({"x":{"weight":100,"points":a,"policy_zero":False}})
-    y=aggregate({"y":{"weight":100,"points":b,"policy_zero":False}})
+    x=aggregate({"x":{"weight":100,"points":a,"value":a,"policy_zero":False}})
+    y=aggregate({"y":{"weight":100,"points":b,"value":b,"policy_zero":False}})
     return {"ticker":t,"name":t,"base":x,"leading":y,"combined":combine(x,y)}
 
 def certificates(rows):
@@ -35,7 +35,7 @@ class Admission(unittest.TestCase):
     def test_missing_data_not_ineligible_and_partial_points_not_rescaled(self):
         rows=[row("A",80,90),row("B",90,None),row("C",None,95)]
         rows[0]["base"]=aggregate({
-            "x":{"weight":60,"points":48,"policy_zero":False},
+            "x":{"weight":60,"points":48,"value":48,"policy_zero":False},
             "missing":{"weight":40,"points":None,"policy_zero":False},
         })
         rows[0]["combined"]=combine(rows[0]["base"],rows[0]["leading"])
@@ -59,15 +59,15 @@ class Admission(unittest.TestCase):
         self.assertTrue(status["A"]["leading"]["eligible"])
         self.assertFalse(status["A"]["combined"]["eligible"])
 
-    def test_missing_proof_and_shared_gate(self):
+    def test_missing_proof_never_blocks_and_shared_gate(self):
         rows=[row("A",80,90),row("B",70,75)]
         p=certificates(rows)
         del p["A","base","x"]
         p["B","leading","y"]["peer_dependencies"]=False
         _,ranks=decide(rows,p,{"base":True,"leading":True},set(),[])
-        self.assertEqual([x["ticker"] for x in ranks["base"]],["B"])
-        self.assertEqual([x["ticker"] for x in ranks["leading"]],["A"])
-        self.assertEqual(ranks["combined"],[])
+        self.assertEqual([x["ticker"] for x in ranks["base"]],["A","B"])
+        self.assertEqual([x["ticker"] for x in ranks["leading"]],["A","B"])
+        self.assertEqual([x["ticker"] for x in ranks["combined"]],["A","B"])
         _,ranks=decide(rows,certificates(rows),{"base":False,"leading":True},set(),[])
         self.assertEqual(ranks["base"],[])
         self.assertEqual(len(ranks["leading"]),2)
@@ -120,7 +120,7 @@ class Admission(unittest.TestCase):
         z={"points":0.0,"weight":2.0,"source_ref":"provider","policy_zero":True,"evidence":{"value":-1.0}}
         self.assertEqual(check("000150","upside",z,*args)[1],[])
 
-    def test_policy_acceptance_is_hash_bound_but_review_flags_do_not_block(self):
+    def test_optional_policy_receipt_does_not_block(self):
         rows=[row("A",80,90)]
         p=certificates(rows)
         del p["A","base","x"]
@@ -133,7 +133,9 @@ class Admission(unittest.TestCase):
         self.assertEqual(len(rr["combined"]),1)
         q["A","base","x"]["slot_sha256"]="tampered"
         _,rr=decide(rows,p,{"base":True,"leading":True},set(),[],q)
-        self.assertEqual(rr["base"],[])
+        self.assertEqual(len(rr["base"]),1)
+        _,rr=decide(rows,{},{"base":True,"leading":True},set(),[])
+        self.assertEqual(len(rr["combined"]),1)
 
     def test_unverified_rating_is_not_quarantined(self):
         t="008930";r=row(t,80,90)
@@ -157,9 +159,18 @@ class Admission(unittest.TestCase):
         p["C","base","x"]["slot_sha256"]="bad"
         issues=[{"ticker":"C","family":"leading","slot":"y","reason":"formula_difference"}]
         _,rr=decide(rows,p,{"base":True,"leading":True},set(),issues)
-        self.assertEqual([x["ticker"] for x in rr["base"]],["A","B"])
+        self.assertEqual([x["ticker"] for x in rr["base"]],["A","B","C"])
+        self.assertEqual([x["ticker"] for x in rr["leading"]],["A","B"])
         self.assertEqual(rr["base"][0]["grade"],rr["base"][1]["grade"])
-        self.assertEqual(rr["base"][0]["top_pct"],50)
+        self.assertAlmostEqual(rr["base"][0]["top_pct"],100/3)
+
+    def test_actual_bad_data_blocks_even_without_proof_requirement(self):
+        rows=[row("A",80,90)]
+        rows[0]["base"]["detail"]["x"]["value"]="N/A"
+        status,rr=decide(rows,{},{"base":True,"leading":True},set(),[])
+        self.assertFalse(status["A"]["base"]["eligible"])
+        self.assertEqual(rr["base"],[])
+        self.assertEqual(len(rr["leading"]),1)
 
 if __name__=="__main__":
     unittest.main()

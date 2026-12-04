@@ -31,9 +31,9 @@ def rank_admitted(rows,f):
 
 def decide(rows,proofs,shared,identity,issues,policy=None):
     policy=policy or {}
-    """All positive certificates are bound to the exact slot bytes.
-    Shared flags are per family; combined needs both. No zero filling."""
-    from v33_exception_source_policy import is_actual_error
+    """No independent source proof is required. Shared rank gates remain.
+    Combined needs both families; missing slots are never zero-filled."""
+    from v33_exception_source_policy import is_actual_error,check
     by=defaultdict(list);status={};allowed={f:[] for f in FAMILIES}
     for x in issues:
         if is_actual_error(x["reason"]):
@@ -45,14 +45,12 @@ def decide(rows,proofs,shared,identity,issues,policy=None):
             if t in identity:reasons.append("issuer_identity")
             if r.get("excluded"):reasons.append("excluded_security")
             absent=[k for k,z in r[f]["detail"].items() if not finite(z["points"])]
+            # Provider values are eligible on admission, not after an
+            # independent certificate. Apply only the local error rules.
             for k,z in r[f]["detail"].items():
-                p=proofs.get((t,f,k),{})
                 if not finite(z["points"]):continue
-                q=policy.get((t,f,k),{})
-                policy_ok=q.get("slot_sha256")==digest(z) and q.get("status")=="accepted_external_source_by_default"
-                if not (p.get("slot_sha256")==digest(z) and all(p.get(x) is True for x in ("formula","origin","timing","hierarchy","peer_dependencies"))) and not policy_ok:
-                    missing.append(k)
-            if missing:reasons.append("positive_slot_certificate_missing")
+                _,errors=check(t,k,z,None,None,{}, {},(),False)
+                reasons.extend(k+":"+err for err in errors)
             local=not reasons
             out[f]={"coverage":r[f]["coverage"],"local_pass":local,"eligible":local,"ranking_ready":local and shared.get(f) is True and finite(observed_score(r,f)),"reasons":sorted(set(reasons)),"missing_certificates":missing,"missing_data_slots":absent,"score_basis":"full_actual" if r[f]["coverage"]==100 else "observed_weighted_points_only"}
             if local and shared.get(f) is True:allowed[f].append(r)
