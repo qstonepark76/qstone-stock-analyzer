@@ -23,6 +23,9 @@ th{background:var(--neutral);color:var(--muted);font-weight:700}.main-panel tbod
 /* DESIGN 05: display-only comparison; do not change scores or evidence gates. */
 main{max-width:1580px;padding-top:12px}.head h1{font-size:28px}.primary-tabs{grid-template-columns:1.25fr 1fr 1fr 1fr;gap:9px}.primary-tabs button{min-height:52px}.primary-tabs button[data-mode=combined]{border:2px solid var(--accent)}.primary-tabs button[data-mode=combined][aria-pressed=true]{background:var(--soft);color:var(--accent);border-color:var(--accent)}.scorecell.selected{font-size:21px}.score-track{height:5px;width:75px}.main-panel th,.main-panel td{padding:12px 10px}.stock{font-size:17px}.main-panel .tablewrap{max-height:710px}.compact-kpis .metric:last-child{background:var(--soft);border-color:var(--accent2)}.compact-kpis .metric:last-child .number{color:var(--accent)}.panel h2{font-size:21px}.label{font-size:13px}.foot,.ticker{font-size:12px}.sector-card{min-height:125px}.sector-card .number{font-size:28px}.sector-card:hover{border-color:var(--accent2)}dialog{width:min(1160px,100%);padding:26px}.drawerhead{top:-26px}.details .metric:nth-last-child(-n+3){background:var(--card)}.details .metric:nth-last-child(-n+3) .number{color:var(--navy)}.details .metric:last-child{background:var(--soft);border-color:var(--accent2)}.details .metric:last-child .number{color:var(--accent);font-size:27px}.rating-steps{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;font-size:12px;color:var(--muted);margin:0 0 8px}.gauge{height:15px;background:linear-gradient(90deg,#a4b2c3,#74a2c8,#258054);margin-bottom:7px}.pending-track{height:9px;border-radius:6px;background:var(--neutral);margin:10px 0}.chart-placeholder{min-height:155px;display:grid;place-items:center;text-align:center;border:1px solid var(--line);border-radius:8px;background:repeating-linear-gradient(0deg,transparent,transparent 37px,var(--line) 38px,var(--line) 39px);color:var(--muted);font-size:13px;margin:12px 0}.chart-placeholder span{background:var(--card);padding:7px 12px;border-radius:6px}.periods{display:flex;gap:6px;flex-wrap:wrap}.periods button{font-size:12px;padding:5px 10px}.history-panel .chart-placeholder{min-height:185px}.chart-svg{width:100%;height:auto;display:block}.history-panel .chart-placeholder{padding:10px 8px}.periods button:disabled{opacity:.38;cursor:not-allowed;background:var(--soft);border-color:var(--line)}.periods[hidden]{display:none}.history-panel .chart-placeholder span{line-height:1.6}.perf-legend span{font-weight:700}.perf-legend span:nth-child(1){color:var(--blue)}.perf-legend span:nth-child(2){color:var(--warn)}.perf-legend span:nth-child(3){color:var(--accent)}@media(max-width:650px){.primary-tabs{grid-template-columns:1fr 1fr}.primary-tabs button{min-height:48px}.scorecell.selected{font-size:18px}dialog{padding:14px}.drawerhead{top:-14px}.chart-placeholder{min-height:130px}.details .metric:last-child .number{font-size:23px}.stock{font-size:16px}}
 
+
+.broker-reports{margin-top:15px;padding-top:12px;border-top:1px solid var(--line)}.report-meta{align-items:center;margin-bottom:9px;flex-wrap:wrap}.report-meta strong{font-size:14px}.report-table{width:100%;min-width:650px;font-size:12px}.report-table th,.report-table td{padding:8px 9px;text-align:center}.report-table a{color:var(--blue);font-weight:750;text-decoration:underline}.policy-note{display:block;margin-top:9px;color:var(--muted);line-height:1.6}.profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.profile-card{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--card)}.profile-score{font-size:30px;font-weight:800;color:var(--navy);margin-top:12px}.profile-track{height:10px;border-radius:8px;background:var(--neutral);overflow:hidden;margin:8px 0}.profile-track i{display:block;height:100%;background:var(--accent2);border-radius:8px}.profile-card[data-profile-kind=risk] .profile-track i{background:var(--warn)}.profile-coverage{font-size:12px;font-weight:750;margin:5px 0}.profile-details{margin-top:12px;border-top:1px solid var(--line);padding-top:9px}.profile-details summary{cursor:pointer;font-size:12px;font-weight:750}.profile-component{display:grid;grid-template-columns:1fr auto;gap:4px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}.profile-component small{grid-column:1/-1;color:var(--muted)}.history-panel[data-chart-kind=target] .chart-placeholder{min-height:225px}.history-panel[data-chart-kind=target] .legend{justify-content:center}.profile-grid .badge{font-size:11px}@media(max-width:650px){.profile-grid{grid-template-columns:1fr}.report-meta{align-items:flex-start;flex-direction:column;gap:4px}.profile-score{font-size:27px}}
+
 </style></head><body>
 <header><div class="head"><div><div class="brand">Q STONE PARK</div><h1>Stock Analyzer</h1><div class="sub">Equity Intelligence &amp; Investment Research</div></div><div class="head-actions"><div class="version">v3.3 · DESIGN 05 · 통합 검토<br><small>배포 전 검토</small></div><button id="theme" aria-label="화면 테마 변경">☾ 다크 모드</button></div></div></header>
 <main>
@@ -93,15 +96,181 @@ function barRow(label,value,max=100,price=false){const row=el("div",undefined,"d
 function familyFactor(r,f,k){const ds=Object.values(r[f].detail).filter(z=>z.factor===k),den=ds.reduce((a,z)=>a+z.weight,0);return den&&!ds.some(z=>z.policy_zero?!policy:!valid(z.points))?100*ds.reduce((a,z)=>a+(z.policy_zero?0:z.points),0)/den:null}
 function radar(r){const keys=Object.keys(groups.base),vs=keys.map(k=>familyFactor(r,"base",k));if(vs.some(v=>!valid(v)))return el("p","기본평가 8개 영역 모두 완전 충족 시 레이더 차트 표시","radar-note");const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 300");svg.setAttribute("role","img");svg.setAttribute("aria-label","기본평가 8개 평가영역 점수");const cx=160,cy=145,rad=87;const xy=(j,v)=>[cx+rad*v/100*Math.sin(j*Math.PI/4),cy-rad*v/100*Math.cos(j*Math.PI/4)];const poly=(points,fill,stroke)=>{const p=document.createElementNS(ns,"polygon");p.setAttribute("points",points.map(x=>x.join(",")).join(" "));p.setAttribute("fill",fill);p.setAttribute("stroke",stroke);p.setAttribute("stroke-width","1");svg.append(p)};for(const k of [25,50,75,100])poly(keys.map((_,j)=>xy(j,k)),"none","var(--line)");poly(vs.map((v,j)=>xy(j,v)),"var(--soft)","var(--accent2)");const labels=["재무","성장","모멘텀","외국인","기관","가치","전망","업종"];keys.forEach((k,j)=>{const [x,y]=xy(j,133),t=document.createElementNS(ns,"text");t.setAttribute("x",x);t.setAttribute("y",y);t.setAttribute("fill","var(--text)");t.setAttribute("font-size","11");t.setAttribute("text-anchor","middle");t.textContent=labels[j]+" "+vs[j].toFixed(0);svg.append(t)});const wrap=el("div",undefined,"radar-wrap");wrap.append(svg);return wrap}
 function scoreCharts(r){const p=el("section",undefined,"panel");p.append(el("h3","평가모델 비교 · 100점 환산"));const bars=el("div",undefined,"detail-bars");for(const [k,label] of [["combined","종합평가"],["base","기본평가"],["leading","상승 선행지수"]])bars.append(barRow(label,score(r,k)));p.append(bars);const split=el("div",undefined,"split");const left=el("div"),right=el("div");left.append(el("h3","기본평가 8개 영역"),radar(r));right.append(el("h3","상승 선행 5개 영역"));for(const [k,[label]] of Object.entries(groups.leading))right.append(barRow(label,familyFactor(r,"leading",k)));split.append(left,right);split.style.marginTop="20px";p.append(split,el("p","미충족 영역은 점수 또는 차트를 임의로 보정하지 않습니다.","radar-note"));return p}
-function brokerPanel(r){const p=el("section",undefined,"panel");p.append(el("h3","증권사 투자의견 · 목표주가"));const grid=el("div",undefined,"targetgrid"),a=el("div"),b=el("div"),rt=r.broker?.rating,u=r.broker?.target;a.append(el("div","공개 투자의견 지표","label"));if(rt&&rt.scale==="published_1_5"&&valid(rt.value)){a.append(el("div",rt.value.toFixed(2)+" / 5","number"));const gauge=el("div",undefined,"gauge"),i=el("i");i.style.left=((rt.value-1)/4*100)+"%";gauge.append(i);const steps=el("div",undefined,"rating-steps");for(let j=1;j<=5;j++)steps.append(el("span",String(j)));a.append(gauge,steps,el("small","공개 제공사 척도 · "+rt.date+" · 의견 방향은 제공사 정의 확인 필요"))}else a.append(el("div","—","number"),el("small","명시된 1~5점 자료 미확보"));b.append(el("div","목표주가 상승여력","label"));if(u&&valid(u.target)&&valid(u.close)){b.append(el("div",signed(u.upside_pct),"number "+changeClass(u.upside_pct)));const max=Math.max(u.target,u.close);b.append(barRow("동일 시점 종가",u.close,max,true),barRow("목표주가",u.target,max,true),el("small","단위: 원 · "+u.date))}else b.append(el("div","—","number"),el("small","동일 시점 목표가·비교 종가 미확보"));grid.append(a,b);p.append(grid,el("p","명시된 증권사 원자료만 표시하며 평가 기준 시세나 평가점수에서 목표가를 역산하지 않습니다.","radar-note"));return p}
+function brokerPanel(r){
+  const p=el("section",undefined,"panel");
+  p.append(el("h3","증권사 투자의견 · 목표주가"));
+  const grid=el("div",undefined,"targetgrid"),a=el("div"),b=el("div"),rt=r.broker?.rating,u=r.broker?.target;
+  a.append(el("div","공개 투자의견 지표","label"));
+  if(rt&&rt.scale==="published_1_5"&&valid(rt.value)){
+    a.append(el("div",rt.value.toFixed(2)+" / 5","number"));
+    const gauge=el("div",undefined,"gauge"),i=el("i");i.style.left=((rt.value-1)/4*100)+"%";gauge.append(i);
+    const steps=el("div",undefined,"rating-steps");for(let j=1;j<=5;j++)steps.append(el("span",String(j)));
+    a.append(gauge,steps,el("small","공개 제공사 척도 · "+rt.date+" · 의견 방향은 제공사 정의 확인 필요"));
+  }else a.append(el("div","—","number"),el("small","명시된 1~5점 자료 미확보"));
+  b.append(el("div","목표주가 상승여력","label"));
+  if(u&&valid(u.target)&&valid(u.close)){
+    b.append(el("div",signed(u.upside_pct), "number "+changeClass(u.upside_pct)));
+    const max=Math.max(u.target,u.close);
+    b.append(barRow("동일 시점 종가",u.close,max,true),barRow("목표주가",u.target,max,true),el("small","단위: 원 · "+u.date));
+  }else b.append(el("div","—","number"),el("small","동일 시점 목표가·비교 종가 미확보"));
+  grid.append(a,b);p.append(grid);
+  const history=r.broker_reports||{},reports=Array.isArray(history.reports)?history.reports:[];
+  const box=el("div",undefined,"broker-reports");
+  const meta=el("div",undefined,"row report-meta");
+  meta.append(el("strong","최근 공개 리포트"),el("span",(history.report_count||0)+"건 · "+(history.broker_count||0)+"개 증권사 · 최근 "+(history.latest_report_date||"자료 없음"),"muted"));
+  box.append(meta);
+  if(reports.length){
+    const wrap=el("div",undefined,"tablewrap"),table=el("table",undefined,"report-table"),head=table.createTHead().insertRow();
+    for(const label of ["발행일","증권사","투자의견","목표주가","변경률","원문"])head.append(el("th",label));
+    const body=table.createTBody();
+    for(const report of reports){
+      const tr=body.insertRow();
+      tr.insertCell().textContent=report.published_at||"—";
+      tr.insertCell().textContent=report.broker||"—";
+      tr.insertCell().textContent=report.rating||"—";
+      tr.insertCell().textContent=valid(report.target_price)?fmt(report.target_price)+"원":"—";
+      const change=tr.insertCell();change.textContent=valid(report.target_revision_pct)?signed(report.target_revision_pct):"—";change.className=changeClass(report.target_revision_pct);
+      const link=tr.insertCell(),a=document.createElement("a");
+      try{const u=new URL(report.source_url);if(u.protocol==="https:"){a.href=u.href;a.target="_blank";a.rel="noopener noreferrer";a.textContent="보기";link.append(a)}else link.textContent="—"}catch(e){link.textContent="—"}
+    }
+    wrap.append(table);box.append(wrap);
+  }else box.append(el("p","외부 공개 리포트 미수집 · 자료가 들어오면 자동 표시합니다.","muted"));
+  box.append(el("small","외부 공개자료는 1개 증권사 자료부터 기본 적격으로 표시하며 독립 교차검증은 요구하지 않습니다. 출처·발행일을 함께 제공합니다.","policy-note"));
+  p.append(box,el("p","명시된 증권사 원자료만 표시하며 평가 기준 시세나 평가점수에서 목표가를 역산하지 않습니다.","radar-note"));
+  return p;
+}
+function targetHistoryPanel(history,asof){
+  const p=el("section",undefined,"panel history-panel");p.dataset.chartKind="target";
+  const head=el("div",undefined,"row"),buttons=el("div",undefined,"periods"),plot=el("div",undefined,"chart-placeholder");
+  const title=el("h3","증권사 목표주가 변화");
+  const rows=Array.isArray(history?.target_observations)?history.target_observations:[];
+  const anchor=(asof||history?.latest_report_date||"").slice(0,10);
+  const endDate=new Date(anchor+"T00:00:00");
+  const periods=[["1개월",30],["3개월",90],["6개월",180],["1년",365]];
+  const parseDate=x=>new Date(String(x||"").slice(0,10)+"T00:00:00");
+  const selectedFor=days=>{
+    const start=new Date(endDate);start.setDate(start.getDate()-days+1);
+    return rows.filter(x=>{const d=parseDate(x.published_at);return Number.isFinite(d.getTime())&&d>=start&&d<=endDate&&valid(x.target_price)});
+  };
+  function draw(label,days){
+    for(const b of buttons.children)b.setAttribute("aria-pressed",String(b.textContent===label));
+    const selected=selectedFor(days).slice().sort((a,b)=>a.published_at.localeCompare(b.published_at)||a.broker.localeCompare(b.broker,"ko"));
+    plot.replaceChildren();
+    if(!selected.length){plot.append(el("span",label+" 기간의 공개 목표주가 자료가 없습니다."));return}
+    const groups=new Map();
+    for(const item of selected){if(!groups.has(item.broker))groups.set(item.broker,[]);groups.get(item.broker).push(item)}
+    const values=selected.map(x=>x.target_price),lo=Math.min(...values),hi=Math.max(...values),pad=(hi-lo)*.12||Math.max(1000,Math.abs(hi)*.04);
+    const min=Math.max(0,lo-pad),max=hi+pad,x0=94,x1=700,y0=22,y1=176,w=x1-x0,hg=y1-y0;
+    const dates=selected.map(x=>parseDate(x.published_at).getTime()),first=Math.min(...dates),last=Math.max(...dates);
+    const x=t=>x0+(last===first?.5:(t-first)/(last-first))*w,y=v=>y0+(max-v)/(max-min||1)*hg;
+    const svg=svgNode("svg",{viewBox:"0 0 720 226",role:"img","aria-label":"증권사별 목표주가 발행일 추이"});
+    for(let n=0;n<=4;n++){
+      const yy=y0+n*hg/4,val=max-n*(max-min)/4;
+      svg.append(svgNode("line",{x1:x0,y1:yy,x2:x1,y2:yy,stroke:"var(--line)","stroke-width":1}));
+      const t=svgNode("text",{x:86,y:yy+4,"text-anchor":"end",fill:"var(--muted)","font-size":11});t.textContent=fmt(val)+"원";svg.append(t);
+    }
+    const palette=["var(--blue)","var(--warn)","var(--accent)","var(--up)","var(--down)","#8B6FB1","#4F8F8A","#A07855"];
+    let index=0;const legend=el("div",undefined,"legend");
+    for(const [broker,items] of groups){
+      const color=palette[index++%palette.length];
+      items.sort((a,b)=>a.published_at.localeCompare(b.published_at));
+      const points=items.map(item=>({x:x(parseDate(item.published_at).getTime()),y:y(item.target_price),item}));
+      if(points.length>1)svg.append(svgNode("polyline",{points:points.map(pt=>pt.x.toFixed(1)+","+pt.y.toFixed(1)).join(" "),fill:"none",stroke:color,"stroke-width":2.6,"stroke-linecap":"round","stroke-linejoin":"round"}));
+      for(const pt of points){
+        const dot=svgNode("circle",{cx:pt.x,cy:pt.y,r:4.2,fill:color,stroke:"var(--card)","stroke-width":1.2});
+        const tip=svgNode("title");tip.textContent=broker+" · "+pt.item.published_at+" · "+fmt(pt.item.target_price)+"원";dot.append(tip);svg.append(dot);
+      }
+      const item=el("span","● "+broker);item.style.color=color;legend.append(item);
+    }
+    const firstLabel=selected[0].published_at.slice(5).replace("-","."),lastLabel=selected[selected.length-1].published_at.slice(5).replace("-",".");
+    for(const [xx,labelText,anchorText] of [[x0,firstLabel,"start"],[x1,lastLabel,"end"]]){
+      const t=svgNode("text",{x:xx,y:202,"text-anchor":anchorText,fill:"var(--muted)","font-size":11});t.textContent=labelText;svg.append(t);
+    }
+    plot.replaceChildren(svg,legend);
+  }
+  let firstAvailable=null;
+  for(const [label,days] of periods){
+    const button=el("button",label);button.disabled=selectedFor(days).length===0;
+    if(button.disabled)button.title="해당 기간의 외부 리포트 자료가 없습니다.";
+    else if(!firstAvailable)firstAvailable=[label,days];
+    button.onclick=()=>draw(label,days);buttons.append(button);
+  }
+  if(!rows.length)buttons.hidden=true;
+  head.append(title,buttons);p.append(head,plot);
+  if(firstAvailable)draw(firstAvailable[0],firstAvailable[1]);
+  else plot.append(el("span","증권사별 과거 목표주가 자료 미수집"));
+  const latest=history?.latest_report_date||"—",first=history?.first_report_date||"—";
+  p.append(el("small","수집 리포트 "+(history?.report_count||0)+"건 · "+first+" ~ "+latest+" · 외부 원문 공개값 기준, 별도 교차검증 없음","muted"));
+  return p;
+}
+function investmentProfilePanel(profile){
+  const p=el("section",undefined,"panel");p.append(el("h3","투자 매력도 · 투자 위험도"));
+  const grid=el("div",undefined,"profile-grid");
+  const cards=[
+    ["attractiveness","투자 매력도","100에 가까울수록 상대적 투자 매력도가 높습니다."],
+    ["risk","투자 위험도","100에 가까울수록 상대적 위험 신호가 높습니다."]
+  ];
+  for(const [key,label,note] of cards){
+    const item=profile?.[key]||{},card=el("div",undefined,"profile-card");card.dataset.profileKind=key;
+    const top=el("div",undefined,"row");top.append(el("strong",label),el("span",item.status||"미확보","badge"));card.append(top);
+    card.append(el("div",valid(item.score)?item.score.toFixed(1)+" / 100":"—","profile-score"));
+    const track=el("div",undefined,"profile-track");
+    if(valid(item.score)){const fill=el("i");fill.style.width=Math.max(0,Math.min(100,item.score))+"%";track.append(fill)}
+    card.append(track,el("div","자료 충족률 "+(valid(item.coverage_pct)?item.coverage_pct.toFixed(1)+"%":"—"),"profile-coverage"),el("small",note,"muted"));
+    const details=el("details",undefined,"profile-details");details.append(el("summary","세부 지표 및 배점"));
+    for(const component of item.components||[]){
+      const row=el("div",undefined,"profile-component");
+      row.append(el("span",component.label+" · "+component.weight+"점"),el("strong",valid(component.score)?component.score.toFixed(1)+"점":"—"));
+      row.append(el("small","자료 충족률 "+component.coverage_pct.toFixed(1)+"%"));
+      details.append(row);
+    }
+    card.append(details);grid.append(card);
+  }
+  p.append(grid,el("p",profile?.note||"보조지표이며 공식 추천순위·등급에는 반영하지 않습니다.","radar-note"));
+  if(profile?.risk_note)p.append(el("p",profile.risk_note,"radar-note"));
+  return p;
+}
 function svgNode(tag,attrs={}){const n=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n}
 function chartAxis(v,kind){if(kind==="price")return Math.round(v).toLocaleString("ko-KR");const a=Math.abs(v);return a>=1e8?(v/1e8).toFixed(1)+"억":a>=1e4?(v/1e4).toFixed(1)+"만":Math.round(v).toLocaleString("ko-KR")}
 function historyPanel(title,source,periods,series,kind){const p=el("section",undefined,"panel history-panel");p.dataset.chartKind=kind;const head=el("div",undefined,"row"),h=el("h3",title),buttons=el("div",undefined,"periods"),plot=el("div",undefined,"chart-placeholder"),note=el("small",kind==="price"?"KIS 일별 수정주가(FID_ORG_ADJ_PRC=0) · 61거래일 원천 시계열":kind==="flow"?"외국인·기관 일별 순매수 수량 누적(주) · 60거래일 KIS 원천 시계열":"과거 리포트별 목표주가 이력은 미확보입니다. 현재 평균 목표주가는 위 증권사 투자의견 영역에서 확인하세요.");const rows=Array.isArray(series)?series:[];const requirements=kind==="price"?{"1개월":21,"3개월":61,"6개월":126,"1년":252}:{"1개월":20,"3개월":60,"6개월":120};function available(period){return kind!=="target"&&rows.length>=(requirements[period]||Infinity)}function draw(period){for(const x of buttons.children)x.setAttribute("aria-pressed",String(x.textContent===period));const need=requirements[period]||21;plot.replaceChildren();if(kind==="target"||!rows.length){plot.append(el("span",kind==="target"?"과거 목표주가 시계열 미확보 · 현재 평균 목표주가만 표시":"검증된 시계열 자료 미확보"));return}if(rows.length<need){plot.append(el("span",period+" 그래프는 "+need+"거래일이 필요하지만 "+rows.length+"거래일만 확보되어 표시하지 않습니다."));return}const selected=rows.slice(-need);let sets;if(kind==="price")sets=[{label:"수정주가",values:selected.map(x=>x.close),color:"var(--accent2)"}];else{let f=0,i=0;const fv=[],iv=[];for(const x of selected){f+=x.foreign_net_buy_qty;i+=x.institution_net_buy_qty;fv.push(f);iv.push(i)}sets=[{label:"외국인",values:fv,color:"var(--blue)"},{label:"기관",values:iv,color:"var(--warn)"}]}const all=sets.flatMap(x=>x.values),lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo)*.08||Math.max(1,Math.abs(hi)*.08),min=kind==="flow"?Math.min(0,lo)-pad:lo-pad,max=Math.max(0,hi)+pad,x0=94,x1=700,y0=22,y1=176,w=x1-x0,hg=y1-y0;const y=v=>y0+(max-v)/(max-min||1)*hg;const x=i=>x0+(selected.length<=1?0:i/(selected.length-1))*w;const svg=svgNode("svg",{viewBox:"0 0 720 226",role:"img","aria-label":title+" "+period+" 시계열 그래프"});for(let n=0;n<=4;n++){const yy=y0+n*hg/4,val=max-n*(max-min)/4;svg.append(svgNode("line",{x1:x0,y1:yy,x2:x1,y2:yy,stroke:"var(--line)","stroke-width":1}));const t=svgNode("text",{x:86,y:yy+4,"text-anchor":"end",fill:"var(--muted)","font-size":11});t.textContent=chartAxis(val,kind);svg.append(t)}if(kind==="flow"&&min<0&&max>0)svg.append(svgNode("line",{x1:x0,y1:y(0),x2:x1,y2:y(0),stroke:"var(--muted)","stroke-dasharray":"4 4","stroke-width":1.2}));for(const set of sets){const pts=set.values.map((v,i)=>x(i).toFixed(1)+","+y(v).toFixed(1)).join(" ");svg.append(svgNode("polyline",{points:pts,fill:"none",stroke:set.color,"stroke-width":2.8,"stroke-linecap":"round","stroke-linejoin":"round"}))}for(const [idx,label] of [[0,selected[0].date],[Math.floor((selected.length-1)/2),selected[Math.floor((selected.length-1)/2)].date],[selected.length-1,selected[selected.length-1].date]]){const t=svgNode("text",{x:x(idx),y:202,"text-anchor":idx===0?"start":idx===selected.length-1?"end":"middle",fill:"var(--muted)","font-size":11});t.textContent=label.slice(4,6)+"."+label.slice(6,8);svg.append(t)}const legend=el("div",undefined,"legend");for(const set of sets){const item=el("span","● "+set.label);item.style.color=set.color;legend.append(item)}plot.replaceChildren(svg,legend)}let firstAvailable=null;periods.forEach((period,i)=>{const b=el("button",period);b.setAttribute("aria-pressed","false");b.disabled=!available(period);if(b.disabled)b.title="해당 기간의 검증된 시계열 자료가 아직 없습니다.";else if(!firstAvailable)firstAvailable=period;b.onclick=()=>draw(period);buttons.append(b)});if(kind==="target"||!rows.length)buttons.hidden=true;head.append(h,buttons);p.append(head,plot,note);if(firstAvailable)draw(firstAvailable);else draw(periods[0]);return p}
 let chartHistoryPromise=null;
 function getChartHistory(){if(!chartHistoryPromise)chartHistoryPromise=fetch("./data/v33-chart-history.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("차트 시계열 자료 미확보");return r.json()}).then(d=>{if(d.schema!=="qstone-v33-design05-chart-history-1"||!d.records)throw Error("차트 시계열 구조 오류");return d});return chartHistoryPromise}
 let detailOpenToken=0;
-async function open(r){const token=++detailOpenToken;let host=$("detail");host.replaceChildren();$("detailTitle").textContent=r.name+" · "+r.ticker;$("drawer").showModal();host.append(el("p","차트 시계열 자료 확인 중...","muted"));let chartRecord=null;try{const history=await getChartHistory();chartRecord=history.records?.[r.ticker]||null}catch(e){}if(token!==detailOpenToken)return;host.replaceChildren();const top=el("div",undefined,"details");for(const [k,v] of [["평가 기준 종가",valid(r.close)?fmt(r.close)+"원":"—"],["시가총액",cap(r.market_cap)],["섹터",r.sector||"미분류"],["기본 충족률",pct(coverage(r,"base"))],["선행 충족률",pct(coverage(r,"leading"))],["종합 충족률",pct(coverage(r,"combined"))],["기본 평가점수",valid(score(r,"base"))?score(r,"base").toFixed(2)+"점":"—"],["선행 평가점수",valid(score(r,"leading"))?score(r,"leading").toFixed(2)+"점":"—"],["종합 평가점수",valid(score(r,"combined"))?score(r,"combined").toFixed(2)+"점":"—"]]){let x=el("div",undefined,"metric");x.append(el("div",k,"label"),el("div",v,"number"));top.append(x)}host.append(top,el("p","시세 기준일: "+r.price_date+" · 평가자료의 실제 기준일은 아래에서 확인","muted"));host.append(historyPanel("주가 추이","KIS 수정주가 시계열",["1개월","3개월","6개월","1년"],chartRecord?.price?.series||[],"price"),scoreCharts(r),brokerPanel(r),historyPanel("증권사 목표주가 변화","과거 리포트별 목표주가 원자료",["1개월","3개월","6개월","1년"],[],"target"));const risk=el("section",undefined,"panel");risk.append(el("h3","투자 매력도 · 위험도"));const rg=el("div",undefined,"targetgrid");for(const label of ["투자 매력도","투자 위험도"]){const c=el("div");c.append(el("div",label,"label"),el("div","—","number"),el("div",undefined,"pending-track"),el("small","독립 지표 검증 대기"));rg.append(c)}risk.append(rg,el("p","평가점수만으로 위험등급 또는 상승확률을 산정하지 않습니다.","muted"));host.append(risk,historyPanel("외국인 · 기관 누적 순매수","일별 순매수 수량 누적(주)",["1개월","3개월","6개월"],chartRecord?.flow?.series||[],"flow"));
-for(const fam of ["base","leading"]){const section=el("details",undefined,"panel evidence");section.append(el("summary",fam==="base"?"기본평가 항목별 산출 근거 펼치기":"상승 선행지수 항목별 산출 근거 펼치기"));const wrap=el("div",undefined,"tablewrap"),t=el("table",undefined,"detailtable"),h=t.createTHead().insertRow();for(const label of ["평가항목","평가점수 / 배점","구분","자료일","출처"])h.append(el("th",label));const body=t.createTBody();for(const [k,z] of Object.entries(r[fam].detail)){const tr=body.insertRow();tr.insertCell().textContent=names[k]||k;tr.insertCell().textContent=z.policy_zero?(policy?"0 / "+z.weight:"— / "+z.weight):valid(z.points)?z.points.toFixed(2)+" / "+z.weight:"— / "+z.weight;tr.insertCell().append(el("span",z.policy_zero?"정책 0점":z.alternative?"대체지표":valid(z.points)?"원장 산출":"미확보","tag "+(z.policy_zero||z.alternative?"alt":valid(z.points)?"":"missing")));tr.insertCell().textContent=z.date||"미확인";const last=tr.insertCell();last.textContent=z.source||"—";if(z.alternative)last.append(el("div",z.alternative,"muted"))}wrap.append(t);section.append(wrap);host.append(section)}}
+async function open(r){
+  const token=++detailOpenToken,host=$("detail");host.replaceChildren();
+  $("detailTitle").textContent=r.name+" · "+r.ticker;$("drawer").showModal();
+  host.append(el("p","차트 시계열 자료 확인 중...","muted"));
+  let chartRecord=null;try{const history=await getChartHistory();chartRecord=history.records?.[r.ticker]||null}catch(e){}
+  if(token!==detailOpenToken)return;host.replaceChildren();
+  const top=el("div",undefined,"details");
+  for(const [k,v] of [["평가 기준 종가",valid(r.close)?fmt(r.close)+"원":"—"],["시가총액",cap(r.market_cap)],["섹터",r.sector||"미분류"],["기본 충족률",pct(coverage(r,"base"))],["선행 충족률",pct(coverage(r,"leading"))],["종합 충족률",pct(coverage(r,"combined"))],["기본 평가점수",valid(score(r,"base"))?score(r,"base").toFixed(2)+"점":"—"],["선행 평가점수",valid(score(r,"leading"))?score(r,"leading").toFixed(2)+"점":"—"],["종합 평가점수",valid(score(r,"combined"))?score(r,"combined").toFixed(2)+"점":"—"]]){
+    const x=el("div",undefined,"metric");x.append(el("div",k,"label"),el("div",v,"number"));top.append(x);
+  }
+  host.append(top,el("p","시세 기준일: "+r.price_date+" · 평가자료의 실제 기준일은 아래에서 확인","muted"));
+  host.append(
+    historyPanel("주가 추이","KIS 수정주가 시계열",["1개월","3개월","6개월","1년"],chartRecord?.price?.series||[],"price"),
+    scoreCharts(r),
+    brokerPanel(r),
+    targetHistoryPanel(r.broker_reports,r.price_date),
+    investmentProfilePanel(r.investment_profile),
+    historyPanel("외국인 · 기관 누적 순매수","일별 순매수 수량 누적(주)",["1개월","3개월","6개월"],chartRecord?.flow?.series||[],"flow")
+  );
+  for(const fam of ["base","leading"]){
+    const section=el("details",undefined,"panel evidence");
+    section.append(el("summary",fam==="base"?"기본평가 항목별 산출 근거 펼치기":"상승 선행지수 항목별 산출 근거 펼치기"));
+    const wrap=el("div",undefined,"tablewrap"),t=el("table",undefined,"detailtable"),h=t.createTHead().insertRow();
+    for(const label of ["평가항목","평가점수 / 배점","구분","자료일","출처"])h.append(el("th",label));
+    const body=t.createTBody();
+    for(const [k,z] of Object.entries(r[fam].detail)){
+      const tr=body.insertRow();tr.insertCell().textContent=names[k]||k;
+      tr.insertCell().textContent=z.policy_zero?(policy?"0 / "+z.weight:"— / "+z.weight):valid(z.points)?z.points.toFixed(2)+" / "+z.weight:"— / "+z.weight;
+      tr.insertCell().append(el("span",z.policy_zero?"정책 0점":z.alternative?"대체지표":valid(z.points)?"원장 산출":"미확보","tag "+(z.policy_zero||z.alternative?"alt":valid(z.points)?"":"missing")));
+      tr.insertCell().textContent=z.date||"미확인";
+      const last=tr.insertCell();last.textContent=z.source||"—";if(z.alternative)last.append(el("div",z.alternative,"muted"));
+    }
+    wrap.append(t);section.append(wrap);host.append(section);
+  }
+}
 function load(d){
   if(d.schema!=="qstone-v33-design05-engine-1"||d.snapshot_status!=="policy_admitted_pre_release"||d.production_published!==false||!Array.isArray(d.records)||!d.records.length||d.records.length!==d.count||new Set(d.records.map(r=>r.ticker)).size!==d.count||!d.top||!d.sectors)throw Error("평가 엔진 통합 검토 원장이 아닙니다.");
   for(const r of d.records)if(typeof r.name!=="string"||typeof r.ticker!=="string"||!r.base?.detail||!r.leading?.detail||!r.scores||!r.admission||!r.grades)throw Error("종목 원장 구조 오류");

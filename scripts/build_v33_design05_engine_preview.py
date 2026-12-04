@@ -3,6 +3,7 @@ Do not recalculate ranks, grades, or eligibility. No production publication."""
 import json, math, shutil
 from pathlib import Path
 from build_v33_dashboard_preview import model, broker_display, finite
+from v33_design05_supplemental_data import build_broker_report_history, build_investment_profile
 
 FAMILIES=("base","leading","combined")
 FACTORS=("financial","growth","valuation","momentum","foreign_flow","institution_flow")
@@ -18,6 +19,10 @@ def main():
     report=read(g/"summary.json"); rankings=read(g/"rankings.json")
     market=read("market/audit-fresh-evaluation/summary.json")
     stamp=summary["asof"]
+    report_payload=read("data/analyst_reports.json") if Path("data/analyst_reports.json").exists() else {}
+    report_rows=report_payload.get("reports",[]) if isinstance(report_payload,dict) else []
+    stock_names={r["ticker"]:r.get("name","") for r in ledger}
+    broker_history, external_data_policy=build_broker_report_history(report_rows,stock_names,stamp)
     assert stamp==report["asof"]==rankfile["asof"]==market["asof"]==summary["latest_confirmed_session"]
     assert summary["stage5_policy_complete"] and summary["stage6_policy_complete"] and summary["core_strategy_ranks_ready"]
     assert summary["fresh_market_identity"] and summary["official_ranking"] and rankfile["official_ranking"]
@@ -58,7 +63,7 @@ def main():
                 k=f+"|"+z["factor"]; v=totals.setdefault(k,[0,0])
                 v[1]+=z["weight"]
                 if finite(z["points"]) and not z["policy_zero"]:v[0]+=z["weight"]
-        rows.append({"ticker":t,"name":r["name"],"sector":w.get("name") or w.get("label"),"industry_code":w.get("code"),"price_date":stamp,"close":p.get("close"),"market_cap":p.get("market_cap"),"change_pct":p.get("change_pct"),"broker":broker_display(r),"base":b,"leading":l,"combined":combined,"scores":scores,"grades":grades,"admission":eligibility[t]})
+        rows.append({"ticker":t,"name":r["name"],"sector":w.get("name") or w.get("label"),"industry_code":w.get("code"),"price_date":stamp,"close":p.get("close"),"market_cap":p.get("market_cap"),"change_pct":p.get("change_pct"),"broker":broker_display(r),"broker_reports":broker_history[t],"investment_profile":build_investment_profile(b,l),"base":b,"leading":l,"combined":combined,"scores":scores,"grades":grades,"admission":eligibility[t]})
     for f in FAMILIES:
         check(sum(r[f]["coverage"] for r in rows)/n,summary["actual_coverage"][f])
     for sector in rankings["sectors"].values():
@@ -72,13 +77,13 @@ def main():
         v=market.get(k)
         return (v.get("close"),v.get("change_pct")) if isinstance(v,dict) else (v,market.get(k+"_change_pct"))
     k,kc=index("kospi");q,qc=index("kosdaq")
-    out={"schema":"qstone-v33-design05-engine-1","snapshot_status":"policy_admitted_pre_release","production_published":False,"market_asof":stamp,"count":n,"market":{"kospi":k,"kospi_change_pct":kc,"kosdaq":q,"kosdaq_change_pct":qc},"actual":summary["actual_coverage"],"policy":{f:sum(r[f]["policy_coverage"] for r in rows)/n for f in FAMILIES},"factors":{k:{"pct":100*a/b} for k,(a,b) in totals.items()},"records":rows,"top":rankings["top"],"sectors":rankings["sectors"],"validation":{"independent":summary["positive_slot_certificates"],"policy_accepted":summary["source_policy_accepted_count"],"independent_certification_complete":summary["stage6_independent_certification_complete"],"source_run":47253160162,"source_sha256":summary["source_sha256"]},"performance_status":"not_validated"}
+    out={"schema":"qstone-v33-design05-engine-1","snapshot_status":"policy_admitted_pre_release","production_published":False,"market_asof":stamp,"count":n,"external_data_policy":external_data_policy,"market":{"kospi":k,"kospi_change_pct":kc,"kosdaq":q,"kosdaq_change_pct":qc},"actual":summary["actual_coverage"],"policy":{f:sum(r[f]["policy_coverage"] for r in rows)/n for f in FAMILIES},"factors":{k:{"pct":100*a/b} for k,(a,b) in totals.items()},"records":rows,"top":rankings["top"],"sectors":rankings["sectors"],"validation":{"independent":summary["positive_slot_certificates"],"policy_accepted":summary["source_policy_accepted_count"],"independent_certification_complete":summary["stage6_independent_certification_complete"],"source_run":47253160162,"source_sha256":summary["source_sha256"]},"performance_status":"not_validated"}
     dest=Path("design05-review"); (dest/"data").mkdir(parents=True,exist_ok=True)
     (dest/"data/v33-dashboard.json").write_text(json.dumps(out,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     html=Path("v33-dashboard-design05-integrated.html").read_text(encoding="utf-8")
     for prefix in ("재무","성장","저평가","모멘텀","외국인 수급","기관 수급"):
         html=html.replace(prefix+" TOP15",prefix+" TOP10")
     (dest/"v33-dashboard.html").write_text(html,encoding="utf-8")
-    print("DESIGN05 ENGINE PREVIEW BUILT",json.dumps({"count":n,"asof":stamp,"top_counts":{f:len(v) for f,v in rankings["top"].items()},"sector_count":len(rankings["sectors"]),"published":False},ensure_ascii=False),flush=True)
+    print("DESIGN05 ENGINE PREVIEW BUILT",json.dumps({"count":n,"asof":stamp,"top_counts":{f:len(v) for f,v in rankings["top"].items()},"sector_count":len(rankings["sectors"]),"external_report_records":external_data_policy["eligible_records"],"external_report_tickers":external_data_policy["covered_tickers"],"published":False},ensure_ascii=False),flush=True)
 if __name__=="__main__":
     main()

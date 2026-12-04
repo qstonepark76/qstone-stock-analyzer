@@ -6,7 +6,10 @@ on:
       - 'v33-dashboard-design05-integrated.html'
       - 'scripts/build_v33_design05_engine_preview.py'
       - 'scripts/v33_design05_chart_data.py'
+      - 'scripts/v33_design05_supplemental_data.py'
       - 'tests/test_v33_design05_chart_data.py'
+      - 'tests/test_v33_design05_supplemental_data.py'
+      - 'data/analyst_reports.json'
       - '.github/workflows/v3-3-design05-integration.yml'
 permissions:
   contents: read
@@ -43,7 +46,9 @@ jobs:
       - name: Verify input contract and build read-only DESIGN 05 preview
         run: python -u scripts/build_v33_design05_engine_preview.py
       - name: Run DESIGN 05 chart data unit tests
-        run: python -m unittest discover -s tests -p test_v33_design05_chart_data.py -v
+        run: |
+          python -m unittest discover -s tests -p test_v33_design05_chart_data.py -v
+          python -m unittest discover -s tests -p test_v33_design05_supplemental_data.py -v
       - uses: actions/download-artifact@v4
         with:
           name: design05-engine-review
@@ -127,7 +132,16 @@ jobs:
             assert.equal(await page.locator('.history-panel[data-chart-kind="flow"] svg').count(),1);
             assert.equal(await page.locator('.history-panel[data-chart-kind="price"] button:disabled').count(),2);
             assert.equal(await page.locator('.history-panel[data-chart-kind="flow"] button:disabled').count(),1);
-            assert.equal(await page.locator('.history-panel[data-chart-kind="target"] .periods').isVisible(),false);
+            await page.locator('#close').click();
+            const reportTicker=d.records.find(r=>r.broker_reports?.target_observations?.length)?.ticker;
+            assert.ok(reportTicker,'external broker report history should be present');
+            await page.locator('#search').fill(reportTicker);
+            assert.deepEqual(await tickers(),[reportTicker]);
+            await page.locator('#stocks tr[data-stock]').first().click();
+            await page.locator('.history-panel[data-chart-kind="target"] svg').waitFor({timeout:15000});
+            assert.equal(await page.locator('.history-panel[data-chart-kind="target"] .periods').isVisible(),true);
+            assert.equal(await page.locator('.profile-card').count(),2);
+            assert.equal(await page.locator('.report-table').count(),1);
             await page.locator('#close').click();
             await page.locator('#search').fill('');
             await page.locator('#theme').click();

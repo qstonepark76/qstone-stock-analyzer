@@ -11,3 +11,23 @@ Decision date: 2026-12-04 (KST). User explicitly selected DESIGN 05 after review
 
 ## Clarification — apply previously approved eligibility policy
 The user reiterates that independent certification incompleteness alone does not cause ineligibility. Apply the existing 2026-12-04 default-eligible / recorded-error-exception policy in PR #12, without additional score or ranking changes. Data gaps remain visibly missing, and policy admission is not independent certification. Reuse the engine's rank, score and grade results without browser-side recomputation. Only dashboard integration and changed display functionality need new verification. Do not deploy before user approval.
+
+
+## External-source default eligibility and DESIGN 05 supplemental indicators — 2026-12-04
+
+- Public external report records are eligible by default. Independent cross-validation and a three-broker minimum are not required for display or supplemental report-history analysis.
+- Hard admission exceptions are limited to invalid ticker format/out-of-universe identity, invalid or future publication date, missing broker, invalid HTTPS source link, stale records outside the one-year chart window, and conflicting duplicate report keys. An invalid target-price field is omitted without disqualifying otherwise usable report metadata.
+- Exact duplicates are deduplicated. Conflicting records with the same ticker, broker, publication date and source URL are withheld.
+- Every displayed report includes broker, publication date, rating, target price, change from the same broker's prior report when available, and the source link. The historical target-price graph plots only observed report values; it does not interpolate missing observations.
+- External report history is supplementary. It does not recalculate the engine's official scores, grades, ranks, or recommendation eligibility.
+
+### Separate supplemental indicators
+
+Investment attractiveness weights (100 points): 실적 경쟁력 25, 성장 전망 20, 밸류에이션 20, 외국인·기관 수급 15, 주가 추세 10, 증권사 전망 10.
+
+Investment risk weights (100 points): 재무 위험 25, 실적 변동성 20, 주가 변동성 20, 밸류에이션 부담 15, 수급 위험 10, 사업·업종 위험 10.
+
+- Both are separate reference indicators reconstructed from the existing engine's normalized factor points. Missing observations are omitted from the numerator and denominator; the displayed score is accompanied by its effective data-coverage percentage.
+- Risk score direction is explicit: a higher score means stronger relative risk signals. It is not a loss probability or a forecast return.
+- Neither supplemental indicator changes the official recommendation score, grade, rank, factor weights, or eligibility threshold.
+- Prospective recommendation performance remains unavailable until an actual official recommendation snapshot and subsequent dated market observations exist. No historical or hypothetical recommendations are fabricated.
