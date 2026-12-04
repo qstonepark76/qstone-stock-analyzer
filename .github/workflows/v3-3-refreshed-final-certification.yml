@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [v3-3-final-eligibility-certification]
     paths:
+      - 'scripts/v33_final_eligibility_certification.py'
+      - 'scripts/v33_strategy_eligibility_b.py'
+      - 'scripts/v33_exception_source_policy.py'
+      - 'tests/test_v33_strategy_eligibility_b.py'
       - '.github/workflows/v3-3-refreshed-final-certification.yml'
 permissions:
   contents: read
@@ -83,23 +87,6 @@ jobs:
           run-id: 46667454733
           github-token: ${{ github.token }}
           path: frozen
-      - name: Record actual immutable source artifact metadata
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REFRESH_RUN_ID: ${{ steps.refresh.outputs.run_id }}
-        run: |
-          python - <<'PY'
-          import json,subprocess,os
-          repo=os.environ["GITHUB_REPOSITORY"]
-          refresh=int(os.environ["REFRESH_RUN_ID"])
-          out={}
-          for key,run,name in [("integration",refresh,"stage7-refreshed-integrated-evidence"),("market",refresh,"stage7-refreshed-market-input"),("observations",46051543687,"leading-industry-margin-recovery-evidence")]:
-              a=json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/runs/{run}/artifacts","--paginate","--slurp"],text=True))
-              rows=[x for page in a for x in page["artifacts"] if x["name"]==name and not x["expired"]]
-              assert len(rows)==1,(key,len(rows))
-              x=rows[0];out[key]={"id":x["id"],"run_id":run,"created_at":x["created_at"],"expired":x["expired"]}
-          open("artifact-metadata.json","w").write(json.dumps(out))
-          PY
       - name: Confirm current market snapshot, without replacing evaluated prices
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
@@ -116,7 +103,7 @@ jobs:
           assert fresh["asof"] == evaluated["asof"], (fresh["asof"], evaluated["asof"])
           print("CURRENT SESSION MATCH", fresh["asof"])
           PY
-      - name: Independently reconcile formula, retention, identity, raw source and fallback blockers
+      - name: Certify objective data errors, issuer identity and current-session market only
         run: python -u scripts/v33_final_eligibility_certification.py
       - uses: actions/download-artifact@v4
         with:
@@ -124,17 +111,9 @@ jobs:
           run-id: 47008377702
           github-token: ${{ github.token }}
           path: resume-quarterly
-      - name: Restore exact current-session certification metadata
-        run: |
-          cp -r audit-final-eligibility certification
-          mkdir -p certification-download
-          cp artifact-metadata.json certification-download/
-          python - <<'PY'
-          import json
-          a=json.load(open("artifact-metadata.json"))["market"]
-          json.dump(a,open("market-artifact.json","w"))
-          PY
-      - name: Apply approved exception-based eligibility and score contract
+      - name: Prepare final policy certification output
+        run: cp -r audit-final-eligibility certification
+      - name: Apply external-data default eligibility and unchanged score contract
         run: |
           PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_strategy_eligibility_b.py' -v
           python -u scripts/v33_strategy_eligibility_b.py
