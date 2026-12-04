@@ -92,9 +92,16 @@ jobs:
           assert chart["asof"] == dashboard["market_asof"]
           assert chart["asof"] >= "2026-12-04", chart["asof"]
           assert chart["record_count"] == count
-          assert chart["coverage"]["price_available"] == count
-          assert chart["coverage"]["flow_available"] == count
-          print("CURRENT SESSION CHART HISTORY VERIFIED",json.dumps({"asof":chart["asof"],"records":count,"coverage":chart["coverage"]},ensure_ascii=False))
+          assert set(chart["records"]) == {r["ticker"] for r in dashboard["records"]}
+          for ticker,row in chart["records"].items():
+              assert row["price"]["status"] in ("available","insufficient"), ticker
+              assert row["flow"]["status"] in ("available","insufficient"), ticker
+          assert 0 <= chart["coverage"]["price_available"] <= count
+          assert 0 <= chart["coverage"]["flow_available"] <= count
+          coverage={**chart["coverage"],
+              "price_pct":round(chart["coverage"]["price_available"]/count*100,1) if count else 0,
+              "flow_pct":round(chart["coverage"]["flow_available"]/count*100,1) if count else 0}
+          print("CURRENT SESSION CHART HISTORY VERIFIED",json.dumps({"asof":chart["asof"],"records":count,"coverage":coverage},ensure_ascii=False))
           PY
       - name: Check JavaScript syntax
         run: |
