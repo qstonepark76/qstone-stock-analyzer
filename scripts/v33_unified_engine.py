@@ -194,7 +194,7 @@ def main():
                 if k not in z or not finite(e.get("value")) or e.get("date")!=stamp or not e.get("source_ref"):continue
                 if k in ("rating","upside","target_revision","op_forecast_growth"):
                     if k=="rating" and not 0<=e["value"]<=3:continue
-                    q=curve(k,e["value"])
+                    q=forecast_fraction(k,e["value"],"single_broker") if k=="op_forecast_growth" and e.get("source_kind")=="single_broker" else curve(k,e["value"])
                     if k=="upside" and e["value"]<=0 or k=="target_revision" and e["value"]==0:q=0
                 elif k in ("op_revision_30d","earnings_surprise"):
                     q=forecast_fraction(k,e["value"],"broker_consensus")
@@ -205,7 +205,7 @@ def main():
                 admit_curve(z[k],{**e,"asof":stamp,"available_on":stamp,"availability_basis":"provider dated source; publication timing still audited"},k,q,counts)
             if f=="leading":
                 e=src.get(t,{}).get("base",{}).get("target_revision")
-                if e and e.get("date")==stamp and finite(e.get("value")) and e.get("source_ref"):
+                if e and e.get("provider")!="KIS" and e.get("date")==stamp and finite(e.get("value")) and e.get("source_ref"):
                     admit_curve(z["target_consensus_monthly_revision"],{**e,"asof":stamp,"available_on":stamp},"target_consensus_monthly_revision",curve("target_revision_30d",e["value"]),counts)
                 e=industry.get(t)
                 if e:admit_curve(z["industry_earnings_revision"],{**e,"asof":stamp,"available_on":stamp},"industry_earnings_revision",forecast_fraction("industry_earnings_revision",e["value"],"broker_consensus"),counts)
