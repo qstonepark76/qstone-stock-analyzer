@@ -25,16 +25,45 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Find latest upstream certification for the strategy branch
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_BRANCH: v3-3-strategy-eligibility-b
+        run: |
+          UPSTREAM_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/branches/${UPSTREAM_BRANCH}" --jq '.commit.sha')"
+          for attempt in $(seq 1 30); do
+            RUN_ID="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow "Q Stone Park refreshed session final certification" --branch "${UPSTREAM_BRANCH}" --limit 30 --json databaseId,headSha --jq ".[] | select(.headSha == \"${UPSTREAM_SHA}\") | .databaseId" | head -n1)"
+            if [ -n "$RUN_ID" ]; then break; fi
+            sleep 10
+          done
+          test -n "$RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Wait for current-session certification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch "${{ steps.upstream.outputs.run_id }}" --repo "${GITHUB_REPOSITORY}" --exit-status --interval 30
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-final-certification
-          run-id: 47253160162
+          run-id: ${{ steps.upstream.outputs.run_id }}
           github-token: ${{ github.token }}
           path: certification
+      - name: Resolve exact market artifact from certification provenance
+        id: market
+        run: |
+          python - <<'PY'
+          import json,os
+          m=json.load(open("certification/artifact-metadata.json"))
+          assert m["market"]["run_id"] == m["integration"]["run_id"]
+          assert m["market"]["expired"] is False
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("run_id=%s\\n" % m["market"]["run_id"])
+          PY
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-market-input
-          run-id: 47241029759
+          run-id: ${{ steps.market.outputs.run_id }}
           github-token: ${{ github.token }}
           path: market
       - uses: actions/download-artifact@v4
@@ -49,28 +78,23 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_v33_design05_chart_data.py -v
           python -m unittest discover -s tests -p test_v33_design05_supplemental_data.py -v
-      - uses: actions/download-artifact@v4
-        with:
-          name: design05-engine-review
-          run-id: 47343873790
-          github-token: ${{ github.token }}
-          path: chart-history
-      - name: Attach verified chart history to the matching frozen dashboard snapshot
+
+      - name: Build chart history from the exact refreshed KIS market artifact
         run: |
+          python -u scripts/v33_design05_chart_data.py --dashboard design05-review/data/v33-dashboard.json --market market/audit-fresh-kis/market.json --out design05-review/data/v33-chart-history.json
           python - <<'PY'
-          import json, shutil
+          import json
           from pathlib import Path
-          dashboard = json.loads(Path("design05-review/data/v33-dashboard.json").read_text(encoding="utf-8"))
-          chart_path = Path("chart-history/data/v33-chart-history.json")
-          chart = json.loads(chart_path.read_text(encoding="utf-8"))
-          count = dashboard["count"]
+          dashboard=json.load(open("design05-review/data/v33-dashboard.json"))
+          chart=json.load(open("design05-review/data/v33-chart-history.json"))
+          count=dashboard["count"]
           assert chart["schema"] == "qstone-v33-design05-chart-history-1"
-          assert chart["asof"] == dashboard["market_asof"] == "2026-12-03"
+          assert chart["asof"] == dashboard["market_asof"]
+          assert chart["asof"] >= "2026-12-04", chart["asof"]
           assert chart["record_count"] == count
           assert chart["coverage"]["price_available"] == count
           assert chart["coverage"]["flow_available"] == count
-          shutil.copy2(chart_path, "design05-review/data/v33-chart-history.json")
-          print("FROZEN CHART HISTORY VERIFIED", json.dumps({"asof": chart["asof"], "records": count, "price_sessions": 61, "flow_sessions": 60}, ensure_ascii=False))
+          print("CURRENT SESSION CHART HISTORY VERIFIED",json.dumps({"asof":chart["asof"],"records":count,"coverage":chart["coverage"]},ensure_ascii=False))
           PY
       - name: Check JavaScript syntax
         run: |
