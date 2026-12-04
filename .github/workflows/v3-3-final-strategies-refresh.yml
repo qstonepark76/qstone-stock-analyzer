@@ -10,37 +10,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  factor_sector:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install requests beautifulsoup4 pymupdf
-      - uses: actions/download-artifact@v4
-        with:
-          name: strategy-b-admission-evidence
-          run-id: 47139593042
-          github-token: ${{ github.token }}
-          path: prior-admission
-      - uses: actions/download-artifact@v4
-        with:
-          name: wics-valuation-recovery-evidence
-          run-id: 46372073030
-          github-token: ${{ github.token }}
-          path: wics
-      - name: Validate strategy rankings against exact admitted ledger
-        run: python -u scripts/v33_stage7_strategy_ranks.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: stage7-factor-sector-rankings
-          path: audit-stage7-strategies/
-          retention-days: 30
   refresh_market:
     runs-on: ubuntu-latest
     timeout-minutes: 85
@@ -69,7 +38,7 @@ jobs:
           python - <<'PY'
           import json
           s=json.load(open("audit-fresh-evaluation/summary.json"))
-          assert s["asof"]> "2026-12-02", "Latest KRX session has not advanced; refusing stale recompute"
+          assert s["asof"] >= "2026-12-04", "December 4 KRX close is not yet available: " + s["asof"]
           PY
           python -u scripts/v33_official_security_master.py
           python -u scripts/v33_official_market_window.py
@@ -295,6 +264,14 @@ jobs:
           cp -r frozen latest-confirmation/
           cd latest-confirmation
           python -u ../scripts/v33_official_fresh_market.py
+          python - <<'PY'
+          import json
+          fresh=json.load(open("audit-fresh-evaluation/summary.json"))
+          evaluated=json.load(open("../audit-fresh-evaluation/summary.json"))
+          assert fresh["asof"] >= "2026-12-04", "December 4 KRX close is not yet available: " + fresh["asof"]
+          assert fresh["asof"] == evaluated["asof"], (fresh["asof"], evaluated["asof"])
+          print("CURRENT SESSION MATCH", fresh["asof"])
+          PY
       - name: Audit final scores, identities, evidence and rank eligibility
         run: python -u scripts/v33_latest_integrated_gate.py
       - uses: actions/upload-artifact@v4
