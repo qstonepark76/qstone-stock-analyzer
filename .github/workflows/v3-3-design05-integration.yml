@@ -5,6 +5,9 @@ on:
     paths:
       - 'v33-dashboard-design05-integrated.html'
       - 'scripts/build_v33_design05_engine_preview.py'
+      - 'scripts/leading_market_inputs.py'
+      - 'scripts/v33_design05_chart_data.py'
+      - 'tests/test_v33_design05_chart_data.py'
       - '.github/workflows/v3-3-design05-integration.yml'
 permissions:
   contents: read
