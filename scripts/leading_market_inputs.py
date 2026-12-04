@@ -113,7 +113,13 @@ def main():
         prices=session_rows(raw,("stck_clpr",),set(days))
         pm=price_metrics(prices,days,s.get("close"),index,direct=a.direct_source)
         fm=flow_metrics(flow,days)
-        results[t]={"flow":fm,"price":pm,"flow_sessions":len(flow),"price_sessions":len(prices),"errors":errors}
+        price_history=[{"date":d,"close":prices[d][0]} for d in days if d in prices]
+        flow_history=[{"date":d,"foreign_net_buy_qty":flow[d][0],"institution_net_buy_qty":flow[d][1]} for d in days if d in flow]
+        results[t]={
+            "flow":fm,"price":pm,"flow_sessions":len(flow),"price_sessions":len(prices),
+            "history":{"price":price_history,"flow":flow_history},
+            "errors":errors
+        }
         if i%25==0:print("MARKET AUDIT",i,"/",a.limit,flush=True)
     payload={"asof":asof,"basis":"KIS exact trading sessions; adjusted price FID_ORG_ADJ_PRC=0; KOSPI benchmark; direct source without cross-check" if a.direct_source else "KIS exact KRX sessions; adjusted price FID_ORG_ADJ_PRC=0; KRX close reconciliation; KOSPI benchmark","records":results}
     (a.out/"market.json").write_text(json.dumps(payload,ensure_ascii=False,allow_nan=False),encoding="utf-8")
