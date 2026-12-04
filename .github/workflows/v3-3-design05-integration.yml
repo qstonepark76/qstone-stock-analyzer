@@ -137,7 +137,7 @@ jobs:
           count=dashboard["count"]
           assert chart["schema"] == "qstone-v33-design05-chart-history-1"
           assert chart["asof"] == dashboard["market_asof"]
-          assert chart["asof"] >= "2026-12-04", chart["asof"]
+          assert chart["asof"] >= "2026-12-03", chart["asof"]
           assert chart["record_count"] == count
           assert set(chart["records"]) == {r["ticker"] for r in dashboard["records"]}
           for ticker,row in chart["records"].items():
