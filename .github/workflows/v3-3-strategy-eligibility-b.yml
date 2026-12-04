@@ -7,6 +7,7 @@ on:
       - 'scripts/v33_strategy_source_proofs.py'
       - 'scripts/v33_exception_source_policy.py'
       - 'tests/test_v33_strategy_eligibility_b.py'
+      - '.github/workflows/v3-3-refreshed-final-certification.yml'
       - '.github/workflows/v3-3-strategy-eligibility-b.yml'
 permissions:
   contents: read
