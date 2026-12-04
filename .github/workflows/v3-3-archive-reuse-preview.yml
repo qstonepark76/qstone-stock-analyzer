@@ -1,0 +1,46 @@
+name: Q Stone Park archived data reuse preview
+on:
+  pull_request:
+    branches: [v3-3-final-eligibility-certification]
+    paths:
+      - 'scripts/v33_archive_reuse.py'
+      - 'tests/test_v33_archive_reuse.py'
+      - '.github/workflows/v3-3-archive-reuse-preview.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - name: Verify source reuse and approved alternative formulas
+        run: |
+          python -m py_compile scripts/v33_archive_reuse.py
+          PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_archive_reuse.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-base
+          run-id: 47364262121
+          github-token: ${{ github.token }}
+          path: base
+      - name: Recalculate actual coverage from stored observations
+        run: python -u scripts/v33_archive_reuse.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archived-source-reuse-preview
+          path: base/archive_reuse.json
+          retention-days: 30
