@@ -16,7 +16,7 @@ from final_leading_model import finite
 ROOT=Path("audit-fresh-dart")
 
 def _norm_issuer_name(value):
-    name = re.sub(r"\\s+", "", str(value or "")).casefold()
+    name = re.sub(r"\s+", "", str(value or "")).casefold()
     for suffix in ("주식회사", "유한책임회사", "유한회사", "(주)", "㈜"):
         if name.startswith(suffix):
             name = name[len(suffix):]
