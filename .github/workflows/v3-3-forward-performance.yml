@@ -4,6 +4,10 @@ on:
     branches: [v3-3-strategy-eligibility-b]
     paths:
       - 'scripts/v33_forward_performance.py'
+      - 'scripts/v33_preferred_sources.py'
+      - 'scripts/v33_unified_sources.py'
+      - 'scripts/v33_unified_base_recovery.py'
+      - 'tests/test_v33_preferred_sources.py'
       - 'scripts/v33_forward_price_panel.py'
       - 'scripts/v33_unified_engine.py'
       - 'tests/test_v33_forward_performance.py'
@@ -14,6 +18,10 @@ on:
     branches: [v3-3-final-eligibility-certification]
     paths:
       - 'scripts/v33_forward_performance.py'
+      - 'scripts/v33_preferred_sources.py'
+      - 'scripts/v33_unified_sources.py'
+      - 'scripts/v33_unified_base_recovery.py'
+      - 'tests/test_v33_preferred_sources.py'
       - 'tests/test_v33_forward_performance.py'
       - '.github/workflows/v3-3-forward-performance.yml'
 permissions:
@@ -44,3 +52,7 @@ jobs:
         run: |
           python -m py_compile scripts/v33_unified_engine.py
           PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_unified_engine.py' -v
+      - name: Verify Naver-first source selection and flexible parsers
+        run: |
+          python -m py_compile scripts/v33_preferred_sources.py scripts/v33_unified_sources.py scripts/v33_unified_base_recovery.py
+          PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_preferred_sources.py' -v
