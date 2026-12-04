@@ -32,7 +32,7 @@ def main():
     assert summary["stage5_policy_complete"] and summary["stage6_policy_complete"] and summary["core_strategy_ranks_ready"]
     assert summary["fresh_market_identity"] and summary["official_ranking"] and rankfile["official_ranking"]
     assert report["stage7_snapshot_complete"] and report["factor_sector_rank_validation_pass"] and not report["production_published"]
-    assert summary["eligibility_policy"]=="eligible_by_default_except_recorded_validation_exceptions"
+    assert summary["eligibility_policy"]=="external_data_default_eligible_objective_errors_only"
     assert summary["ranking_score_basis"]=="observed_weighted_points_only_no_rescaling"
     assert summary["source_policy_exception_count"]==0
     prices={r["ticker"]:r for r in read("market/audit-fresh-evaluation/raw_market_top300.json")}
