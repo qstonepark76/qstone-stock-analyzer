@@ -57,6 +57,17 @@ def price_metrics(rows,days,raw_close,index,direct=False):
             out["relative_acceleration"]=100*((p[-1]/p[-6]-1)-(q[-1]/q[-6]-1)-((p[-6]/p[0]-1)-(q[-6]/q[0]-1))/3)
     return out
 
+
+def chart_history_series(prices, flow, days):
+    """Return exact-session chart-only observations in ascending date order."""
+    return {
+        "price": [{"date": d, "close": prices[d][0]} for d in days if d in prices],
+        "flow": [
+            {"date": d, "foreign_net_buy_qty": flow[d][0], "institution_net_buy_qty": flow[d][1]}
+            for d in days if d in flow
+        ],
+    }
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--data",type=Path,default=Path("data"))
@@ -113,11 +124,10 @@ def main():
         prices=session_rows(raw,("stck_clpr",),set(days))
         pm=price_metrics(prices,days,s.get("close"),index,direct=a.direct_source)
         fm=flow_metrics(flow,days)
-        price_history=[{"date":d,"close":prices[d][0]} for d in days if d in prices]
-        flow_history=[{"date":d,"foreign_net_buy_qty":flow[d][0],"institution_net_buy_qty":flow[d][1]} for d in days if d in flow]
+        history=chart_history_series(prices,flow,days)
         results[t]={
             "flow":fm,"price":pm,"flow_sessions":len(flow),"price_sessions":len(prices),
-            "history":{"price":price_history,"flow":flow_history},
+            "history":history,
             "errors":errors
         }
         if i%25==0:print("MARKET AUDIT",i,"/",a.limit,flush=True)
