@@ -7,7 +7,7 @@ infer ratings/target prices, or promote candidates into the scored report ledger
 import json
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin
@@ -220,6 +220,8 @@ def parse_api_items(payload, asof=None):
 
 def discover(pages=10):
     """Discover public reports through the current Naver Stock Research v2 API."""
+    raw_asof = __import__("os").getenv("REPORT_ASOF_DATE")
+    asof = date.fromisoformat(raw_asof) if raw_asof else datetime.now().date()
     session = requests.Session()
     session.headers.update({
         **HEADERS,
@@ -241,7 +243,7 @@ def discover(pages=10):
             )
             response.raise_for_status()
             payload = response.json()
-            page_rows = parse_api_items(payload)
+            page_rows = parse_api_items(payload, asof=asof)
             for row in page_rows:
                 candidates[row["detail_url"]] = row
             if isinstance(payload, dict):
