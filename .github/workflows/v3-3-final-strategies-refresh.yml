@@ -1,0 +1,311 @@
+name: Q Stone Park final strategies and current-session refresh
+on:
+  pull_request:
+    branches: [v3-3-final-eligibility-certification]
+    paths:
+      - 'scripts/v33_stage7_strategy_ranks.py'
+      - 'tests/test_v33_stage7_strategy_ranks.py'
+      - '.github/workflows/v3-3-final-strategies-refresh.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  factor_sector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: strategy-b-admission-evidence
+          run-id: 47139593042
+          github-token: ${{ github.token }}
+          path: prior-admission
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - name: Validate strategy rankings against exact admitted ledger
+        run: python -u scripts/v33_stage7_strategy_ranks.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-factor-sector-rankings
+          path: audit-stage7-strategies/
+          retention-days: 30
+  refresh_market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    concurrency:
+      group: v33-kis-readonly-token
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Verify new completed session and refresh market sources
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          python -u scripts/v33_official_fresh_market.py
+          python - <<'PY'
+          import json
+          s=json.load(open("audit-fresh-evaluation/summary.json"))
+          assert s["asof"]> "2026-12-02", "Latest KRX session has not advanced; refusing stale recompute"
+          PY
+          python -u scripts/v33_official_security_master.py
+          python -u scripts/v33_official_market_window.py
+      - name: Recollect exact-session adjusted prices and investor flows
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-market-input
+          path: |
+            audit-fresh-evaluation/
+            fresh-market-input/
+            audit-fresh-kis/
+          retention-days: 30
+  refresh_forecast:
+    needs: refresh_market
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-market-input
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-naver-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: naver
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-industry-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: industry
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - name: Collect forecasts for exact refreshed market date
+        run: python -u scripts/v33_unified_sources.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-forecast-input
+          path: audit-unified-sources/
+          retention-days: 30
+  refreshed_integrated_audit:
+    needs: [refresh_market, refresh_forecast]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    concurrency:
+      group: v33-kis-readonly-token
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-market-input
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-forecast-input
+          path: audit-unified-sources
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: dart-resume
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: dart-resume-market
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-integrated-diagnostic
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: prior-integration
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-financial-expanded-source
+          run-id: 45657812226
+          github-token: ${{ github.token }}
+          path: expanded
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-regulatory
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: regulatory
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-roadmap-outlook-evidence
+          run-id: 46039339525
+          github-token: ${{ github.token }}
+          path: roadmap
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: reuse-peers
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          name: seven-report-evidence
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: reports
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-quarterly
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: resume
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-price
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: resume-price
+      - name: Check model contract and restore validated raw checkpoints
+        run: |
+          python -m py_compile scripts/v33_latest_*.py scripts/v33_unified_*.py scripts/v33_official_fresh_dart.py
+          python -m unittest discover -s tests -p 'test_v33_official*.py' -v
+          mkdir -p resume/price_raw
+          if test -d resume-price/price_raw; then cp -a resume-price/price_raw/. resume/price_raw/; fi
+          python -u scripts/v33_latest_forecast_reparse.py
+      - name: Recompute dated annual fundamentals and verified issuer classification
+        env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: python -u scripts/v33_official_fresh_dart.py
+      - name: Initial same-session integrated scoring
+        run: |
+          python -u scripts/v33_unified_engine.py
+          cp -r audit-unified-engine prior-b
+      - name: Recover four priority indicators with same-session evidence
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: |
+          python -u scripts/v33_unified_priority_four.py
+          python -u scripts/v33_unified_engine.py
+          mkdir -p prior-four
+          cp -r audit-unified-four audit-unified-engine prior-four/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage7-refreshed-four
+          path: |
+            audit-unified-four/
+            audit-unified-engine/
+            audit-fresh-dart/
+          retention-days: 30
+      - name: Recover remaining base score gaps under the original hierarchy
+        env:
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        run: |
+          python -u scripts/v33_unified_base_recovery.py
+          cp -r audit-unified-base-recovery base
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage7-refreshed-base
+          path: audit-unified-base-recovery/
+          retention-days: 30
+      - name: Apply approved six recovery lanes and recalculate full scores
+        env:
+          QSTONE_SIX_LANE: all
+          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/v33_unified_six_recovery.py
+      - name: Check newest confirmed market session separately from score ledger
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          mkdir -p latest-confirmation
+          cp -r frozen latest-confirmation/
+          cd latest-confirmation
+          python -u ../scripts/v33_official_fresh_market.py
+      - name: Audit final scores, identities, evidence and rank eligibility
+        run: python -u scripts/v33_latest_integrated_gate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-integrated-evidence
+          path: |
+            audit-latest-gate/
+            audit-unified-six/
+            latest-confirmation/audit-fresh-evaluation/summary.json
+            audit-unified-sources/
+            audit-unified-engine/
+            audit-fresh-dart/
+          retention-days: 30
