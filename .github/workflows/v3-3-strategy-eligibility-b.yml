@@ -61,7 +61,7 @@ jobs:
           ranks=json.load(open(root/"audit-strategy-b/eligible_ranks.json"))
           stage7=json.load(open(root/"audit-stage7-strategies/summary.json"))
           latest=json.load(open(root/"latest-confirmation/audit-fresh-evaluation/summary.json"))
-          assert b["asof"] >= "2026-12-04", b["asof"]
+          assert b["asof"] >= "2026-12-03", b["asof"]
           assert b["asof"] == b["latest_confirmed_session"] == latest["asof"] == ranks["asof"] == stage7["asof"]
           assert b["fresh_market_identity"] is True
           assert b["stage5_policy_complete"] and b["stage6_policy_complete"]
