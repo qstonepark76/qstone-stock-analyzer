@@ -1,6 +1,6 @@
-"""Exception-based issuer admission; missing data is not an error.
-Actual scored slots still require independent or policy admission.
-Market freshness remains a separate ranking gate.
+"""External data is eligible by default; only objective errors block.
+Missing data remains visibly missing and is never imputed or rescaled.
+Current-session freshness and the unchanged ranking contract remain release gates.
 """
 import hashlib,json
 from collections import Counter,defaultdict
@@ -125,12 +125,11 @@ def main():
     shared={f:bool(fresh and rank_contract) for f in ("base","leading")}
     shared_blockers={f:([] if fresh else ["newest_confirmed_session_changed_or_unavailable"])+([] if rank_contract else ["rank_contract_not_verified"]) for f in shared}
     from v33_exception_source_policy import admit
-    wics={r["ticker"]:r.get("wics",{}).get("code") for r in read("wics/raw_records.json")}
     market={r["ticker"]:r for r in original}
     assert sum(finite(z["points"]) for r in rows for f in ("base","leading") for z in r[f]["detail"].values())==a["formula_counts"]["actual"]
     assert a["formula_counts"].get("formula_difference",0)==0
     assert not any(x["reason"]=="formula_difference" for x in remaining)
-    policy,exceptions=admit(rows,proofs,issues,set(c["identity_issues"]),market,wics,stamp,a["evaluation_timestamp"])
+    policy,exceptions=admit(rows,proofs,issues,set(c["identity_issues"]),market,{},stamp,a["evaluation_timestamp"])
     original_actual=a["formula_counts"]["actual"]
     quarantine=[];removed_keys=set();fallback_checks={"required":False,"reason":"waived_by_user_external_data_policy"}
     actual_count=sum(finite(z["points"]) for r in rows for f in ("base","leading") for z in r[f]["detail"].values())
