@@ -127,7 +127,7 @@ jobs:
             assert.equal(await page.locator('.history-panel[data-chart-kind="flow"] svg').count(),1);
             assert.equal(await page.locator('.history-panel[data-chart-kind="price"] button:disabled').count(),2);
             assert.equal(await page.locator('.history-panel[data-chart-kind="flow"] button:disabled').count(),1);
-            assert.equal(await page.locator('.history-panel[data-chart-kind="target"] button').count(),0);
+            assert.equal(await page.locator('.history-panel[data-chart-kind="target"] .periods').isVisible(),false);
             await page.locator('#close').click();
             await page.locator('#search').fill('');
             await page.locator('#theme').click();
