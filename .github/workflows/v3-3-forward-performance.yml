@@ -1,0 +1,32 @@
+name: Q Stone Park v3.3 forward recommendation performance tests
+on:
+  push:
+    branches: [v3-3-strategy-eligibility-b]
+    paths:
+      - 'scripts/v33_forward_performance.py'
+      - 'tests/test_v33_forward_performance.py'
+      - '.github/workflows/v3-3-forward-performance.yml'
+  pull_request:
+    branches: [v3-3-strategy-eligibility-b]
+    paths:
+      - 'scripts/v33_forward_performance.py'
+      - 'tests/test_v33_forward_performance.py'
+      - '.github/workflows/v3-3-forward-performance.yml'
+permissions:
+  contents: read
+jobs:
+  prospective-performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile performance tracker
+        run: python -m py_compile scripts/v33_forward_performance.py
+      - name: Verify immutable snapshots and forward-return calculations
+        run: |
+          python -m unittest discover -s tests -p 'test_v33_forward_performance.py' -v
