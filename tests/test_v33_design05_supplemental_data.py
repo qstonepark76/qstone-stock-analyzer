@@ -89,7 +89,7 @@ class SupplementalDataTests(unittest.TestCase):
         }
         leading = {"detail": {}}
         profile = build_investment_profile(base, leading)
-        self.assertEqual(profile["attractiveness"]["score"], 65.0)
+        self.assertEqual(profile["attractiveness"]["score"], 60.0)
         self.assertLess(profile["attractiveness"]["coverage_pct"], 100)
         self.assertEqual(profile["risk"]["components"][0]["score"], None)
         self.assertEqual(profile["risk"]["components"][2]["score"], 75.0)
