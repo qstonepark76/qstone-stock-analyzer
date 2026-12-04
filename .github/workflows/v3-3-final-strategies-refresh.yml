@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/v33_stage7_strategy_ranks.py'
       - 'scripts/v33_official_fresh_dart.py'
+      - '.github/workflows/v3-3-refreshed-final-certification.yml'
       - 'scripts/leading_market_inputs.py'
       - 'tests/test_leading_market_inputs_history.py'
       - 'tests/test_v33_stage7_strategy_ranks.py'
