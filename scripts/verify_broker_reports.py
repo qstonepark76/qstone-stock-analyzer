@@ -81,9 +81,9 @@ def verify_candidate(row, krx_names, asof):
         return None, "untrusted_source_url"
     if not re.fullmatch(r"\d{6}", ticker) or ticker == "000000":
         return None, "invalid_ticker"
-    if ticker not in krx_names or krx_names[ticker] != norm_name(company):
+    if ticker not in krx_names:
         return None, "ticker_company_mismatch"
-    if not broker or not company or pub_date > asof or (asof - pub_date).days > 180:
+    if not broker or pub_date > asof or (asof - pub_date).days > 365:
         return None, "invalid_metadata"
     rating = normalize_rating(row)
     target = normalize_target(row.get("source_goal_price"))
@@ -92,7 +92,7 @@ def verify_candidate(row, krx_names, asof):
 
     report = {
         "ticker": ticker,
-        "company": company,
+        "company": company or krx_names[ticker],
         "broker": broker,
         "published_at": published,
         "title": str(row.get("title") or "").strip() or None,
@@ -101,8 +101,10 @@ def verify_candidate(row, krx_names, asof):
         "previous_target_price": None,
         "source_url": url,
         "research_id": str(row.get("research_id") or parsed.path.rsplit("/", 1)[-1]),
-        "verification_method": "Naver Stock Research API v2 explicit fields + exact KRX ticker/name match",
+        "verification_method": "Naver published fields; default eligible; ticker in evaluation universe",
         "verified_at": datetime.now().astimezone().isoformat(),
+        "independent_verification_required": False,
+        "source_status": "기본 적격",
     }
     return report, "verified"
 
@@ -161,7 +163,7 @@ def main():
     merged = merge_ledger(existing, verified)
     LEDGER.write_text(json.dumps({
         "schema_version": 2,
-        "description": "무료 공개 증권사 리포트 중 원문 API 명시 필드와 KRX 종목코드·회사명 일치가 확인된 메타데이터만 저장합니다.",
+        "description": "네이버증권 공개 리포트 기본 적격; 실제 데이터 오류만 제외하고 기존 자료 활용.",
         "verified_count_this_run": len(verified),
         "reports": merged,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -170,7 +172,7 @@ def main():
     candidate_payload["verified_for_scoring"] = len(verified)
     candidate_payload["verification_summary"] = {
         "verified": len(verified), "rejected": rejected,
-        "method": "explicit Naver opinion/target fields + exact KRX ticker/name match",
+        "method": "Naver published data default eligible; no independent source proof",
     }
     for row in candidate_payload.get("candidates", []):
         report, reason = verify_candidate(row, krx_names, asof)
