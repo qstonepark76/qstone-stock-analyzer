@@ -225,7 +225,7 @@ def main():
                         admit_curve(z[k],e["evidence"],k,e["fraction"],counts)
                         if e.get("alternative_metric"):z[k]["alternative_metric"]=e["alternative_metric"]
             detail[f]=aggregate(z)
-        results.append({"ticker":t,"name":r["name"],"corp_code":r["corp_code"],"financial_model":r["financial_model"],"industry_code":r["industry_code"],"wics_code":r["wics_code"],"close":r["close"],**detail,"combined":combine(detail["base"],detail["leading"])})
+        results.append({"ticker":t,"name":r["name"],"share_type":r["share_type"],"corp_code":r["corp_code"],"financial_model":r["financial_model"],"industry_code":r["industry_code"],"wics_code":r["wics_code"],"close":r["close"],**detail,"combined":combine(detail["base"],detail["leading"])})
     assert len({r["corp_code"] for r in results})==len(results)
     slot=defaultdict(Counter);factor=defaultdict(Counter)
     for r in results:
