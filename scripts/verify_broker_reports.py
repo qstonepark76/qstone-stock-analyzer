@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify public Naver research metadata and promote only explicit source values."""
 import json
+import os
 import re
 from datetime import date, datetime
 from pathlib import Path
@@ -138,7 +139,8 @@ def merge_ledger(existing, verified):
 
 
 def main():
-    asof = date.today()
+    raw_asof = os.getenv("REPORT_ASOF_DATE")
+    asof = date.fromisoformat(raw_asof) if raw_asof else date.today()
     if not CANDIDATES.exists():
         raise SystemExit("analyst_report_candidates.json not found")
     candidates = json.loads(CANDIDATES.read_text(encoding="utf-8")).get("candidates", [])
