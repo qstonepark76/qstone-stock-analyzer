@@ -4,6 +4,8 @@ on:
     branches: [v3-3-final-eligibility-certification]
     paths:
       - 'scripts/v33_stage7_strategy_ranks.py'
+      - 'scripts/leading_market_inputs.py'
+      - 'tests/test_leading_market_inputs_history.py'
       - 'tests/test_v33_stage7_strategy_ranks.py'
       - '.github/workflows/v3-3-final-strategies-refresh.yml'
 permissions:
@@ -42,6 +44,10 @@ jobs:
           PY
           python -u scripts/v33_official_security_master.py
           python -u scripts/v33_official_market_window.py
+      - name: Test exact-session KIS chart history serialization
+        run: |
+          python -m py_compile scripts/leading_market_inputs.py
+          python -m unittest discover -s tests -p test_leading_market_inputs_history.py -v
       - name: Recollect exact-session adjusted prices and investor flows
         env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
