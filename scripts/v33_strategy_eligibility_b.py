@@ -4,14 +4,11 @@ Current-session freshness and the unchanged ranking contract remain release gate
 """
 import hashlib,json
 from collections import Counter,defaultdict
-from datetime import date,datetime,timezone
+from datetime import date
 from pathlib import Path
 from v33_unified_sources import read,write
 from v33_official_score_contract import FAMILIES,finite,normalize_rows,grade
 from v33_official_readiness import expected
-from v33_stage8_audit import close,check_slot
-from final_leading_model import score_groups,CURVES
-from v33_final_eligibility_certification import dt
 OUT=Path("audit-strategy-b")
 def digest(x):return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()).hexdigest()
 def observed_score(r,f):
