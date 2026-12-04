@@ -207,7 +207,7 @@ def main():
             raw=get("/v3/company/c1010001.aspx",{"cmp_cd":t},"https://stock.naver.com/")
             if raw:
                 soup=BeautifulSoup(raw,"html.parser")
-                if defaults(soup,"hidCMP_CD")==t:
+                if page_identity_ok(defaults(soup,"hidCMP_CD"),t):
                     r=series_latest(soup,"deg",cut)
                     if r and 1<=r[1]<=5:
                         v=.75*(r[1]-1)
