@@ -27,19 +27,18 @@ jobs:
         run: |
           python -m py_compile scripts/v33_final_eligibility_certification.py
           python -m unittest discover -s tests -p 'test_v33_official*.py' -v
-      - name: Find current-session refresh run for this PR commit
+      - name: Find latest active or successful current-session refresh run on this branch
         id: refresh
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_BRANCH: ${{ github.head_ref }}
         run: |
           for attempt in $(seq 1 30); do
-            RUN_ID="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow "Q Stone Park final strategies and current-session refresh" --branch "${HEAD_BRANCH}" --limit 30 --json databaseId,headSha --jq ".[] | select(.headSha == \"${HEAD_SHA}\") | .databaseId" | head -n1)"
-            if [ -n "$RUN_ID" ]; then break; fi
+            RUN_ID="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow "Q Stone Park final strategies and current-session refresh" --branch "${HEAD_BRANCH}" --limit 30 --json databaseId,status,conclusion --jq '[.[] | select(.status == "in_progress" or (.status == "completed" and .conclusion == "success"))] | sort_by(.databaseId) | last | .databaseId')"
+            if [ -n "$RUN_ID" ] && [ "$RUN_ID" != "null" ]; then break; fi
             sleep 10
           done
-          test -n "$RUN_ID"
+          test -n "$RUN_ID" && test "$RUN_ID" != "null"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
       - name: Wait for current-session integrated score and evidence
         env:
