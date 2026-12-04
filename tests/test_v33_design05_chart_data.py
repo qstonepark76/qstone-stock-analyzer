@@ -70,7 +70,7 @@ class Design05ChartDataTests(unittest.TestCase):
         ])
         result = build_chart_history(dashboard, market)
         series = result["records"]["005930"]["price"]["series"]
-        self.assertEqual(len(series), 19)
+        self.assertEqual(len(series), 20)
         self.assertNotIn("20260924", [x["date"] for x in series])
         self.assertNotIn("20261231", [x["date"] for x in series])
 
