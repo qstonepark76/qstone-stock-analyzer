@@ -71,6 +71,24 @@ jobs:
           run-id: ${{ steps.market.outputs.run_id }}
           github-token: ${{ github.token }}
           path: market
+      - name: Build prospective performance from the exact upstream code and market panel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_RUN_ID: ${{ steps.upstream.outputs.run_id }}
+        run: |
+          UPSTREAM_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${UPSTREAM_RUN_ID}" --jq '.head_sha')"
+          mkdir -p upstream-scripts data/v33_official_recommendations design05-review/data
+          for script in v33_forward_price_panel.py v33_forward_performance.py; do
+            gh api "repos/${GITHUB_REPOSITORY}/contents/scripts/${script}?ref=${UPSTREAM_SHA}" --jq '.content' | base64 --decode > "upstream-scripts/${script}"
+          done
+          SNAPSHOT_PATHS="$(gh api "repos/${GITHUB_REPOSITORY}/contents/data/v33_official_recommendations?ref=${UPSTREAM_SHA}" --jq '.[] | select(.type=="file" and (.name|endswith(".json"))) | .path' 2>/dev/null || true)"
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            name="${path##*/}"
+            gh api "repos/${GITHUB_REPOSITORY}/contents/${path}?ref=${UPSTREAM_SHA}" --jq '.content' | base64 --decode > "data/v33_official_recommendations/${name}"
+          done <<< "$SNAPSHOT_PATHS"
+          python -u upstream-scripts/v33_forward_price_panel.py --market market/audit-fresh-kis/market.json --market-history market/fresh-market-input/history --index-history market/fresh-market-input/index_history --out design05-review/data/v33-performance-panel.json
+          python -u upstream-scripts/v33_forward_performance.py --history data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
       - uses: actions/download-artifact@v4
         with:
           name: wics-valuation-recovery-evidence
