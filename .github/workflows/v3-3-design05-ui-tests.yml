@@ -1,0 +1,40 @@
+name: Q Stone Park DESIGN 05 performance UI checks
+on:
+  push:
+    branches: [v3-3-design05-preview]
+    paths:
+      - 'v33-dashboard-design05-integrated.html'
+      - 'scripts/build_v33_design05_engine_preview.py'
+      - 'tests/test_v33_design05_performance_contract.py'
+      - '.github/workflows/v3-3-design05-ui-tests.yml'
+permissions:
+  contents: read
+jobs:
+  design05-performance-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile read-only dashboard builder
+        run: python -m py_compile scripts/build_v33_design05_engine_preview.py
+      - name: Check performance display contract
+        run: python -m unittest discover -s tests -p 'test_v33_design05_performance_contract.py' -v
+      - name: Check inline dashboard JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html=Path("v33-dashboard-design05-integrated.html").read_text(encoding="utf-8")
+          scripts=re.findall(r"<script\\b[^>]*>(.*?)</script>",html,re.S|re.I)
+          assert scripts, "inline dashboard script missing"
+          Path("dashboard-inline.js").write_text("\\n".join(scripts),encoding="utf-8")
+          PY
+          node --check dashboard-inline.js
