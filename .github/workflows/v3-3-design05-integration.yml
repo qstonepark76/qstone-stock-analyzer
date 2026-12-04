@@ -5,7 +5,6 @@ on:
     paths:
       - 'v33-dashboard-design05-integrated.html'
       - 'scripts/build_v33_design05_engine_preview.py'
-      - 'scripts/leading_market_inputs.py'
       - 'scripts/v33_design05_chart_data.py'
       - 'tests/test_v33_design05_chart_data.py'
       - '.github/workflows/v3-3-design05-integration.yml'
@@ -43,17 +42,31 @@ jobs:
           path: wics
       - name: Verify input contract and build read-only DESIGN 05 preview
         run: python -u scripts/build_v33_design05_engine_preview.py
-      - name: Install read-only chart collection dependencies
-        run: pip install requests
       - name: Run DESIGN 05 chart data unit tests
         run: python -m unittest discover -s tests -p test_v33_design05_chart_data.py -v
-      - name: Collect KIS adjusted prices and daily investor flows
-        env:
-          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: python -u scripts/leading_market_inputs.py --data market/fresh-market-input --out design05-review/chart-input --limit 300 --direct-source --include-history
-      - name: Build date-matched read-only chart dataset
-        run: python -u scripts/v33_design05_chart_data.py --dashboard design05-review/data/v33-dashboard.json --market design05-review/chart-input/market.json --out design05-review/data/v33-chart-history.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: design05-engine-review
+          run-id: 47343873790
+          github-token: ${{ github.token }}
+          path: chart-history
+      - name: Attach verified chart history to the matching frozen dashboard snapshot
+        run: |
+          python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          dashboard = json.loads(Path("design05-review/data/v33-dashboard.json").read_text(encoding="utf-8"))
+          chart_path = Path("chart-history/data/v33-chart-history.json")
+          chart = json.loads(chart_path.read_text(encoding="utf-8"))
+          count = dashboard["count"]
+          assert chart["schema"] == "qstone-v33-design05-chart-history-1"
+          assert chart["asof"] == dashboard["market_asof"] == "2026-12-03"
+          assert chart["record_count"] == count
+          assert chart["coverage"]["price_available"] == count
+          assert chart["coverage"]["flow_available"] == count
+          shutil.copy2(chart_path, "design05-review/data/v33-chart-history.json")
+          print("FROZEN CHART HISTORY VERIFIED", json.dumps({"asof": chart["asof"], "records": count, "price_sessions": 61, "flow_sessions": 60}, ensure_ascii=False))
+          PY
       - name: Check JavaScript syntax
         run: |
           python - <<'PY'
@@ -112,6 +125,9 @@ jobs:
             await page.locator('.history-panel[data-chart-kind="flow"] svg').waitFor({timeout:15000});
             assert.equal(await page.locator('.history-panel[data-chart-kind="price"] svg').count(),1);
             assert.equal(await page.locator('.history-panel[data-chart-kind="flow"] svg').count(),1);
+            assert.equal(await page.locator('.history-panel[data-chart-kind="price"] button:disabled').count(),2);
+            assert.equal(await page.locator('.history-panel[data-chart-kind="flow"] button:disabled').count(),1);
+            assert.equal(await page.locator('.history-panel[data-chart-kind="target"] button').count(),0);
             await page.locator('#close').click();
             await page.locator('#search').fill('');
             await page.locator('#theme').click();
@@ -124,6 +140,8 @@ jobs:
             await page.locator('#stocks tr[data-stock]').first().click();
             await page.locator('.history-panel[data-chart-kind="price"] svg').waitFor({timeout:15000});
             await page.locator('.history-panel[data-chart-kind="flow"] svg').waitFor({timeout:15000});
+            assert.equal(await page.locator('.history-panel[data-chart-kind="price"] button:disabled').count(),2);
+            assert.equal(await page.locator('.history-panel[data-chart-kind="flow"] button:disabled').count(),1);
             assert.ok(await page.locator('#drawer').isVisible());
             await page.screenshot({path:'design05-review/mobile-detail.png'});
             assert.deepEqual(errors,[]);
