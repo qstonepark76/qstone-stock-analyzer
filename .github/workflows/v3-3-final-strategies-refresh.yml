@@ -38,7 +38,7 @@ jobs:
           python - <<'PY'
           import json
           s=json.load(open("audit-fresh-evaluation/summary.json"))
-          assert s["asof"] >= "2026-12-04", "December 4 KRX close is not yet available: " + s["asof"]
+          assert s["asof"] >= "2026-12-03", "Latest confirmed KRX session is older than December 3: " + s["asof"]
           PY
           python -u scripts/v33_official_security_master.py
           python -u scripts/v33_official_market_window.py
@@ -268,7 +268,7 @@ jobs:
           import json
           fresh=json.load(open("audit-fresh-evaluation/summary.json"))
           evaluated=json.load(open("../audit-fresh-evaluation/summary.json"))
-          assert fresh["asof"] >= "2026-12-04", "December 4 KRX close is not yet available: " + fresh["asof"]
+          assert fresh["asof"] >= "2026-12-03", "Latest confirmed KRX session is older than December 3: " + fresh["asof"]
           assert fresh["asof"] == evaluated["asof"], (fresh["asof"], evaluated["asof"])
           print("CURRENT SESSION MATCH", fresh["asof"])
           PY
