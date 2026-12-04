@@ -1,0 +1,132 @@
+name: Q Stone Park refreshed session final certification
+on:
+  pull_request:
+    branches: [v3-3-final-eligibility-certification]
+    paths:
+      - '.github/workflows/v3-3-refreshed-final-certification.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  certify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - name: Compile independent certification and unchanged score contract
+        run: |
+          python -m py_compile scripts/v33_final_eligibility_certification.py
+          python -m unittest discover -s tests -p 'test_v33_official*.py' -v
+      - name: Wait for current integrated score and evidence run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 47241029759 --repo "${GITHUB_REPOSITORY}" --exit-status --interval 30
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-integrated-evidence
+          run-id: 47241029759
+          github-token: ${{ github.token }}
+          path: integration
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-four
+          run-id: 47241029759
+          github-token: ${{ github.token }}
+          path: four
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-base
+          run-id: 47241029759
+          github-token: ${{ github.token }}
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-market-input
+          run-id: 47241029759
+          github-token: ${{ github.token }}
+          path: market
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Record actual immutable source artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,subprocess,os
+          repo=os.environ["GITHUB_REPOSITORY"]
+          out={}
+          for key,run,name in [("integration",47241029759,"stage7-refreshed-integrated-evidence"),("market",47241029759,"stage7-refreshed-market-input"),("observations",46051543687,"leading-industry-margin-recovery-evidence")]:
+              a=json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/runs/{run}/artifacts","--paginate","--slurp"],text=True))
+              rows=[x for page in a for x in page["artifacts"] if x["name"]==name and not x["expired"]]
+              assert len(rows)==1,(key,len(rows))
+              x=rows[0];out[key]={"id":x["id"],"run_id":run,"created_at":x["created_at"],"expired":x["expired"]}
+          open("artifact-metadata.json","w").write(json.dumps(out))
+          PY
+      - name: Confirm current market snapshot, without replacing evaluated prices
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          mkdir -p latest-confirmation
+          cp -r frozen latest-confirmation/
+          cd latest-confirmation
+          python -u ../scripts/v33_official_fresh_market.py
+      - name: Independently reconcile formula, retention, identity, raw source and fallback blockers
+        run: python -u scripts/v33_final_eligibility_certification.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: six-resume-quarterly
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: resume-quarterly
+      - name: Restore exact current-session certification metadata
+        run: |
+          cp -r audit-final-eligibility certification
+          mkdir -p certification-download
+          cp artifact-metadata.json certification-download/
+          python - <<'PY'
+          import json
+          a=json.load(open("artifact-metadata.json"))["market"]
+          json.dump(a,open("market-artifact.json","w"))
+          PY
+      - name: Apply approved exception-based eligibility and score contract
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_strategy_eligibility_b.py' -v
+          python -u scripts/v33_strategy_eligibility_b.py
+      - name: Verify factor TOP10, core TOP15, sector TOP5 and all grades on refreshed ledger
+        run: |
+          mkdir -p prior-admission
+          cp -r audit-strategy-b prior-admission/
+          python -u scripts/v33_stage7_strategy_ranks.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-final-certification
+          path: |
+            audit-final-eligibility/
+            audit-strategy-b/
+            audit-stage7-strategies/
+            artifact-metadata.json
+            latest-confirmation/audit-fresh-evaluation/summary.json
+          retention-days: 30
