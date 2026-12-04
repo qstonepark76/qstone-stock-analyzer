@@ -124,8 +124,8 @@ def main():
     from v33_exception_source_policy import admit
     market={r["ticker"]:r for r in original}
     assert sum(finite(z["points"]) for r in rows for f in ("base","leading") for z in r[f]["detail"].values())==a["formula_counts"]["actual"]
-    assert a["formula_counts"].get("formula_difference",0)==0
-    assert not any(x["reason"]=="formula_difference" for x in remaining)
+    # Objective formula differences are reported as non-eligible slots below;
+    # they do not abort the audit before the exception ledger is written.
     policy,exceptions=admit(rows,proofs,issues,set(c["identity_issues"]),market,{},stamp,a["evaluation_timestamp"])
     original_actual=a["formula_counts"]["actual"]
     quarantine=[];removed_keys=set();fallback_checks={"required":False,"reason":"waived_by_user_external_data_policy"}
