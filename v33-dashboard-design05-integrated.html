@@ -37,7 +37,7 @@ main{max-width:1580px;padding-top:12px}.head h1{font-size:28px}.primary-tabs{gri
 <div id="tabs" class="strategy-nav"><div class="nav-label">핵심 평가전략</div><div class="tabs primary-tabs" id="primaryTabs"></div><div class="nav-label">세부 평가전략</div><div class="tabs secondary-tabs" id="secondaryTabs"></div></div><div class="filters"><input id="search" type="search" placeholder="종목명 또는 종목코드" aria-label="종목 검색"><select id="sector" aria-label="섹터"><option value="">전체 섹터</option></select><select id="coverageFilter" aria-label="충족률 필터"><option value="all">모든 충족률</option><option value="complete">선택 모델 100% 충족</option><option value="missing">선택 모델 미충족</option></select><label class="file">검증 JSON 불러오기 <input id="file" type="file" accept=".json,application/json"></label></div>
 <p class="muted" id="screenNote">평가 엔진에서 산출한 순위를 표시합니다.</p><div class="tablewrap"><table><thead><tr><th>순위</th><th>종목</th><th>섹터</th><th>평가 기준 종가</th><th>등락률</th><th>시가총액</th><th data-score="base">기본평가</th><th data-score="leading">상승선행</th><th data-score="combined">종합평가</th><th id="rankScore">선택 전략</th><th>목표가 상승여력¹</th><th>등급</th></tr></thead><tbody id="stocks"><tr><td colspan="12" class="empty">검증 JSON을 연결하면 종목별 상세자료를 조회할 수 있습니다.</td></tr></tbody></table></div><p class="section-summary">¹ 목표가 상승여력은 제공사 기준일이 다른 경우에도 해당 전망자료의 종가와 목표가를 함께 사용한 값입니다. 등급은 평가 엔진 결과를 그대로 표시합니다. 세부 전략·섹터에서는 기본평가 등급입니다.</p></section>
 <section class="panel"><div class="title"><h2>섹터별 투자 동향</h2><span class="badge">기본평가 점수 · 섹터 선택 시 TOP5</span></div><div class="sector-grid" id="sectorCards"><p class="muted">검증 원장 연결 대기</p></div><p class="section-summary">평가 엔진에서 순위가 산출된 기업의 평균 기본평가 점수와 등락률을 구분하여 표시합니다. 섹터가 확인되지 않은 종목은 제외합니다.</p></section>
-<section class="panel"><div class="title"><h2>추천 종목 성과 검증</h2><span class="badge">실전 성과 · 공식 추천 개시 후 추적</span></div><div class="perf-empty"><div class="perf-legend"><span>● 기본</span><span>● 상승 선행</span><span>● 종합</span><span>● KOSPI</span></div><div class="chart-placeholder" aria-label="성과 데이터 미확보"><span>검증된 실전 수익률 시계열 연결 대기</span></div><strong>공식 추천 이력 없음</strong><p>5 · 20 · 60 · 120 거래일 성과가 쌓이면 표시합니다.</p></div><div class="tablewrap"><table class="performance-table"><thead><tr><th>평가모델</th><th>1주</th><th>1개월</th><th>3개월</th><th>6개월</th><th>KOSPI 초과수익률</th><th>성공률</th></tr></thead><tbody><tr><td>기본평가 TOP15</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>상승 선행 TOP15</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>종합평가 TOP15</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>KOSPI</td><td>—</td><td>—</td><td>—</td><td>—</td><td>기준</td><td>—</td></tr></tbody></table></div><div class="perfnote">공식 추천 발표 이후 최초 종가부터 추적합니다. 실제 추천 이력 및 수정주가가 확보된 구간만 표시하며 과거 백테스트는 출시 필수조건이 아닙니다.</div></section>
+<section class="panel"><div class="title"><h2>추천 종목 성과 검증</h2><span class="badge">실전 성과 · 공식 추천 개시 후 추적</span></div><div class="perf-empty"><div class="perf-legend"><span>● 기본</span><span>● 상승 선행</span><span>● 종합</span><span>● KOSPI</span></div><div class="chart-placeholder" id="perfChartStatus" aria-label="공식 추천 성과 상태"><span>실제 공식 추천 코호트의 성과 데이터 연결 대기</span></div><strong id="perfState">공식 추천 이력 없음</strong><p id="perfNote">공식 추천 발표 이후 최초 종가부터 추적합니다. 실제 추천 이력 및 수정주가가 확보된 구간만 표시하며 과거 백테스트는 출시 필수조건이 아닙니다.</p></div><div class="tablewrap"><table class="performance-table"><thead><tr><th>평가모델</th><th>1주</th><th>1개월</th><th>3개월</th><th>6개월</th><th>KOSPI 초과수익률</th><th>성공률</th></tr></thead><tbody id="performanceBody"></tbody></table></div><div class="perfnote">추천일 기준 공식 순위와 기준주가를 변경 불가 이력으로 저장합니다. 성과는 관측 가능한 종가 기준 가격수익률이며 배당·거래비용 및 실제 체결수익률과 구분합니다. 미성숙 구간·상장폐지·거래정지·미확보 가격은 0으로 대체하지 않습니다.</div></section>
 <section class="panel compact-factors"><div class="title"><h2>평가 배점 및 자료 충족률</h2><span class="badge">기본 100점 · 선행 100점 · 종합 60:40</span></div><div class="split"><div><h3>기본평가</h3><div id="baseFactors"></div></div><div><h3>상승 선행지수</h3><div id="leadingFactors"></div></div></div><div class="legend"><span><i class="dot"></i>실제 자료 기반 충족률 (대체지표 포함)</span><span>정책 포함 모드에서도 아래 영역별 막대는 실제 충족률 기준</span></div></section>
 <footer>Q Stone Park · DESIGN 05 통합 검토 · 운영 사이트 미변경</footer>
 </main>
@@ -271,13 +271,51 @@ async function open(r){
     wrap.append(t);section.append(wrap);host.append(section);
   }
 }
+function performancePct(value){return valid(value)?(value>0?"+":"")+value.toFixed(2)+"%":"—"}
+function renderPerformance(payload){
+  const body=$("performanceBody");body.replaceChildren();
+  const noHistory=!payload||!Number.isFinite(payload.snapshot_count)||payload.snapshot_count===0;
+  const state=$("perfState"),note=$("perfNote"),chart=$("perfChartStatus");
+  if(noHistory){
+    state.textContent="공식 추천 이력 없음";
+    note.textContent="공식 추천 발표 이후 최초 종가부터 추적합니다. 실제 추천 이력 및 수정주가가 확보된 구간만 표시하며 과거 백테스트는 출시 필수조건이 아닙니다.";
+    chart.textContentContent="실제 공식 추천 코호트의 성과 데이터 연결 대기";
+  }else if(payload.status!=="evaluated"){
+    state.textContent="공식 추천 이력 확보 · 성과 관측 기간 대기";
+    note.textContent="공식 추천 스냅샷 "+payload.snapshot_count+"건 · 5/20/60거래일이 경과하지 않은 구간은 대기 상태로 표시합니다.";
+    chart.textContent="아직 성과 측정 기간이 충분히 경과하지 않았습니다.";
+  }else{
+    state.textContent="공식 추천 스냅샷 "+payload.snapshot_count+"건 · 성과 검증 중";
+    note.textContent=payload.note||"실제 공식 추천 이력과 수정주가가 확보된 구간만 표시합니다.";
+    chart.textContent="실제 추천 코호트의 관측성과가 아래 표에 반영되었습니다.";
+  }
+  const strategies=[["base_top15","기본평가 TOP15"],["leading_top15","상승 선행 TOP15"],["combined_top15","종합평가 TOP15"]];
+  for(const [key,label] of strategies){
+    const horizons=payload?.summary?.[key]||{},row=body.insertRow();row.insertCell().textContent=label;
+    for(const h of ["1w","1m","3m","6m"]){
+      const cell=row.insertCell(),v=horizons[h]?.return_pct;cell.textContent=performancePct(v);
+      if(horizons[h]?.evaluated_cohorts)cell.title="평가 완료 코호트 "+horizons[h].evaluated_cohorts+"개";
+    }
+    const excessH=["6m","3m","1m","1w"].find(h=>valid(horizons[h]?.excess_pct));
+    const excessCell=row.insertCell();excessCell.textContent=excessH?performancePct(horizons[excessH].excess_pct):"—";
+    if(excessH)excessCell.title=excessH+" 코스피 초과수익률";
+    const successH=["3m","1m","1w","6m"].find(h=>valid(horizons[h]?.win_rate_pct));
+    const successCell=row.insertCell();successCell.textContent=successH?performancePct(horizons[successH].win_rate_pct):"—";
+    if(successH)successCell.title=successH+" 절대수익률 양(+) 비율";
+  }
+  const benchmark=body.insertRow();benchmark.insertCell().textContent="KOSPI";
+  for(const h of ["1w","1m","3m","6m"]){
+    const cell=benchmark.insertCell(),v=payload?.summary?.combined_top15?.[h]?.benchmark_pct;cell.textContent=performancePct(v);
+  }
+  benchmark.insertCell().textContent="기준";benchmark.insertCell().textContent="—";
+}
 function load(d){
   if(d.schema!=="qstone-v33-design05-engine-1"||d.snapshot_status!=="policy_admitted_pre_release"||d.production_published!==false||!Array.isArray(d.records)||!d.records.length||d.records.length!==d.count||new Set(d.records.map(r=>r.ticker)).size!==d.count||!d.top||!d.sectors)throw Error("평가 엔진 통합 검토 원장이 아닙니다.");
   for(const r of d.records)if(typeof r.name!=="string"||typeof r.ticker!=="string"||!r.base?.detail||!r.leading?.detail||!r.scores||!r.admission||!r.grades)throw Error("종목 원장 구조 오류");
   data=d;byTicker=new Map(d.records.map(r=>[r.ticker,r]));const select=$("sector");select.replaceChildren(new Option("전체 섹터",""));for(const name of [...new Set(d.records.map(r=>r.sector).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko")))select.add(new Option(name,name));
   $("status").textContent="평가 엔진 원장 "+d.count+"개 · 시세 "+d.market_asof+" · 배포 전 검토";
   $("integratedNotice").textContent="평가 엔진 산출 순위 직접 표시 · 기준일 "+d.market_asof+" · 독립 원천 증빙 "+d.validation.independent+"건 / 정책 인정 "+d.validation.policy_accepted+"건 · 확인된 오류만 비적격 · 미확보 자료는 별도 표시 · 정식 배포 전 검토";
-  $("loadState").textContent="평가 엔진 원장 연결";sectorCards();render()
+  $("loadState").textContent="평가 엔진 원장 연결";renderPerformance(d.performance);sectorCards();render()
 }
 async function fetchData(){try{const x=await fetch("./data/v33-dashboard.json",{cache:"no-store"});if(!x.ok)throw Error();load(await x.json())}catch(e){$("loadState").textContent=data?"기존 원장 유지":"검증 원장 연결 대기";$("status").textContent="통합 검토 원장 JSON 연결 대기"}}
 for(const [k,label] of Object.entries(tabs)){const b=el("button",label);b.dataset.mode=k;b.onclick=()=>{mode=k;render()};$(["base","leading","combined","sector"].includes(k)?"primaryTabs":"secondaryTabs").append(b)}$("actual").onclick=()=>{policy=false;render()};$("policy").onclick=()=>{policy=true;render()};$("search").oninput=render;$("sector").onchange=render;$("coverageFilter").onchange=render;$("close").onclick=()=>$("drawer").close();$("theme").onclick=()=>{const dark=document.documentElement.dataset.theme==="dark";document.documentElement.dataset.theme=dark?"light":"dark";$("theme").textContent=dark?"☾ 다크 모드":"☀ 라이트 모드";try{localStorage.setItem("qstone-v33-theme-design05",dark?"light":"dark")}catch(e){}};try{if(localStorage.getItem("qstone-v33-theme-design05")==="dark"){document.documentElement.dataset.theme="dark";$("theme").textContent="☀ 라이트 모드"}}catch(e){}$("reload").onclick=fetchData;$("file").onchange=async e=>{try{load(JSON.parse(await e.target.files[0].text()))}catch(err){$("status").textContent=err.message}};render();fetchData();

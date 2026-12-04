@@ -188,7 +188,7 @@ jobs:
                 if(['base','leading','combined'].includes(mode))assert.ok(v.grade.includes(r.grades[mode]));
               }
             };
-            assert.deepEqual(await tickers(),d.top.combined.map(x=>x.ticker));
+            assert.deepEqual(await tickers(),d.top.combined.map(x=>x.ticker));\n            assert.equal(await page.locator('#performanceBody tr').count(),4);\n            assert.equal(await page.locator('#performanceBody tr').first().locator('td').count(),7);\n            assert.ok(await page.locator('#perfState').isVisible());
             for(const [mode,rows] of Object.entries(d.top))await verify(mode,rows);
             await verify('sector',Object.values(d.sectors).flatMap(x=>x.top5),true);
             await verify('combined',d.top.combined);
