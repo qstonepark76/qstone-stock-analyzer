@@ -4,6 +4,8 @@ on:
     branches: [v3-3-final-eligibility-certification]
     paths:
       - 'scripts/v33_final_eligibility_certification.py'
+      - 'scripts/v33_official_fresh_dart.py'
+      - 'tests/test_v33_official_fresh_dart.py'
       - 'scripts/v33_strategy_eligibility_b.py'
       - 'scripts/v33_exception_source_policy.py'
       - 'tests/test_v33_strategy_eligibility_b.py'
