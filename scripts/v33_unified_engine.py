@@ -28,6 +28,29 @@ MARKET={"momentum_5d","momentum_20d","momentum_60d","volatility_20d","trading_va
 def day(s):
     try:return date.fromisoformat(str(s)[:10])
     except (ValueError,TypeError):return None
+def universe_policy_audit(top,rows,exclusions):
+    """Keep the approved KOSPI top-300 source universe fixed; never pad it."""
+    raw={str(x["ticker"]) for x in top}
+    evaluated={str(x["ticker"]) for x in rows}
+    excluded={str(x["ticker"]) for x in exclusions}
+    if len(top)!=300 or len(raw)!=300:
+        raise ValueError("approved source universe must remain exactly 300 unique candidates")
+    if evaluated & excluded or evaluated | excluded != raw:
+        raise ValueError("evaluated and excluded issuers must exactly partition the original 300")
+    if any(r.get("share_type")!="보통주" for r in rows):
+        raise ValueError("non-common security entered the evaluation universe")
+    reasons=Counter(x["reason"] for x in exclusions)
+    non_common=reasons.get("non_common",0)
+    return {
+        "policy":"fixed_kospi_top300_no_expansion",
+        "source_candidate_count":len(top),
+        "evaluated_common_stock_count":len(rows),
+        "excluded_count":len(exclusions),
+        "non_common_excluded_count":non_common,
+        "other_excluded_count":len(exclusions)-non_common,
+        "exclusions_by_reason":dict(reasons),
+        "force_fill_to_300_common_stocks":False,
+    }
 def put(row,k,e,cut,counts,replace=False):
     if not observed(e,cut):
         counts["invalid_observation|"+k]+=1;return False
@@ -136,7 +159,7 @@ def main():
         if reason:
             counts[reason]+=1;exclusions.append({"ticker":t,"name":m["name"],"reason":reason});continue
         seen_corp.add(a["corp_code"])
-        row={"ticker":t,"name":m["name"],"market_cap":m["market_cap"],"close":m.get("close"),"corp_code":a["corp_code"],"financial_model":a["financial_model"],"industry_code":a.get("industry_code"),"wics_code":wr.get(t,{}).get("wics",{}).get("code"),"approved_industrial_v3":True,"approved_special_v2":True,"staged_peer_policy":True,"outlook_zero_policy":True,"metrics":{},"alternatives":{}}
+        row={"ticker":t,"name":m["name"],"share_type":master[t]["master"]["share_type"],"market_cap":m["market_cap"],"close":m.get("close"),"corp_code":a["corp_code"],"financial_model":a["financial_model"],"industry_code":a.get("industry_code"),"wics_code":wr.get(t,{}).get("wics",{}).get("code"),"approved_industrial_v3":True,"approved_special_v2":True,"staged_peer_policy":True,"outlook_zero_policy":True,"metrics":{},"alternatives":{}}
         for k,e in a["metrics"].items():put(row,k,e,cut,counts)
         for k,e in o.get("metrics",{}).items():
             # No frozen scores; only explicitly timed verified static source observations.
@@ -216,7 +239,7 @@ def main():
     actual={f:mean(r[f]["coverage"] for r in results) for f in FAMILIES}
     policy={f:mean(r[f]["policy_coverage"] for r in results) for f in FAMILIES}
     eligible={f:len(rank_and_grade(results,f)) for f in FAMILIES}
-    summary={"model":"v3.3 B unified engine diagnostic","asof":stamp,"universe":len(results),"raw_universe":len(top),"excluded":exclusions,"actual_coverage":actual,"policy_coverage":policy,"previous_partial_coverage":before.get("coverage_on_known_classification_only"),"previous_partial_universe":before.get("known_classification_count"),"actual_complete":eligible,"counts":dict(counts),"slots":dict(slot),"factors":dict(factor),"official_ranking":False,"official_rank_count":0,"blocking":["final legal identity/exclusion review","complete approved source adapters including EV/EBITDA/PSR hierarchy, financial regulatory, earnings revision/persistence/price gap, turnover and industry price","publication timing and exact fallback/peer precedence validation","forward performance operational integration"],"note":"Raw-source recomputation only; partial integration never promoted. No frozen points copied."}
+    summary={"model":"v3.3 B unified engine diagnostic","asof":stamp,"universe":len(results),"raw_universe":len(top),"universe_policy":universe_policy_audit(top,results,exclusions),"excluded":exclusions,"actual_coverage":actual,"policy_coverage":policy,"previous_partial_coverage":before.get("coverage_on_known_classification_only"),"previous_partial_universe":before.get("known_classification_count"),"actual_complete":eligible,"counts":dict(counts),"slots":dict(slot),"factors":dict(factor),"official_ranking":False,"official_rank_count":0,"blocking":["final legal identity/exclusion review","complete approved source adapters including EV/EBITDA/PSR hierarchy, financial regulatory, earnings revision/persistence/price gap, turnover and industry price","publication timing and exact fallback/peer precedence validation","forward performance operational integration"],"note":"Raw-source recomputation only; partial integration never promoted. No frozen points copied."}
     write(OUT/"source_ledger.json",rows);write(OUT/"records.json",results);write(OUT/"summary.json",summary)
     print("B UNIFIED SUMMARY",json.dumps({k:v for k,v in summary.items() if k not in ("slots","factors","excluded")},ensure_ascii=False),flush=True)
     print("B FOUR INTEGRATED SLOTS",json.dumps({k:v for k,v in slot.items() if k in ("leading|turnover_growth","leading|industry_relative_return","leading|revision_price_gap","leading|target_consensus_monthly_revision")},ensure_ascii=False),flush=True)
