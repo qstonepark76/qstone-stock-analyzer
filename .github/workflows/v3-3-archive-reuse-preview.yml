@@ -37,6 +37,18 @@ jobs:
           run-id: 47364262121
           github-token: ${{ github.token }}
           path: base
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-direct-fundamental-score-evidence
+          run-id: 46050303475
+          github-token: ${{ github.token }}
+          path: naver-fundamentals
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
       - name: Recalculate actual coverage from stored observations
         run: python -u scripts/v33_archive_reuse.py
       - uses: actions/upload-artifact@v4

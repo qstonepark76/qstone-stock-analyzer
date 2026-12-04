@@ -24,6 +24,10 @@ def provider(e,z):
 def historical_fraction(k,e,method):
     v=e.get("value")
     if not finite(v):return None
+    if e.get("archive_peer_replay") is True:
+        pool=e.get("peer_values",{})
+        if k not in ("roe","margin","stability","sales_growth","op_growth","earnings_value","book_value") or not isinstance(pool,dict) or len(pool)<3 or not all(finite(x) for x in pool.values()):return None
+        return percentile(v,list(pool.values()),k in ("stability","earnings_value","book_value"),5 if len(pool)>=5 else 3)
     if method=="own forecast chronological holdout":
         if k not in ("op_forecast_growth","earnings_revision") or e.get("source_kind")!="own_model" or not e.get("validation"):return None
         return forecast_fraction(k,v,"own_model")
@@ -60,6 +64,62 @@ def historical_fraction(k,e,method):
     if k=="target_revision":return 0 if v==0 else curve(k,v)
     if k=="target_consensus_monthly_revision":return curve("target_revision_30d",v)
     return None
+
+def replay_naver_peers(rows,fundamental,valuation,stamp):
+    """Rebuild approved same-definition Naver peer pools from archived values."""
+    from collections import defaultdict
+    from leading_naver_wics_recovery import keys
+    cut=date.fromisoformat(stamp)
+    by={r["ticker"]:r for r in rows}
+    counts=Counter()
+    def available(e):
+        day=e.get("date") or e.get("observed_at")
+        try:return bool(e.get("source_ref") and finite(e.get("value")) and date.fromisoformat(str(day)[:10])<=cut)
+        except ValueError:return False
+    def add(t,k,e,pool,lower,level,run):
+        if t not in by or k not in by[t]["base"]["detail"]:return
+        z=by[t]["base"]["detail"][k]
+        if finite(z.get("points")) and not z.get("policy_zero") and provider(z.get("evidence") or {},z)=="Naver" and not z.get("alternative_metric"):return
+        q=percentile(e["value"],list(pool.values()),lower,5 if len(pool)>=5 else 3)
+        if not finite(q):return
+        had=finite(z.get("points")) and not z.get("policy_zero")
+        ev={**e,"archive_run":run,"archive_source_date":str(e.get("date") or e.get("observed_at"))[:10],"archive_provider":"Naver","archive_recomputed":True,"archive_peer_replay":True,"peer_values":pool,"peer_count":len(pool),"peer_level":level,"lower_better":lower}
+        z.update(points=round(z["weight"]*q,6),value=e["value"],policy_zero=False,policy_points=None,status="네이버 기존 자료 재산출",source_ref=e["source_ref"],evidence=ev)
+        z.pop("alternative_metric",None)
+        counts[k+"|"+("replaced" if had else "filled")]+=1
+    pools=defaultdict(dict)
+    chosen={}
+    allowed={"roe","margin","stability","sales_growth","op_growth"}
+    for r in fundamental:
+        t=r["ticker"]
+        if t not in by:continue
+        for k,e in r.get("direct_scores",{}).items():
+            basis=e.get("basis")
+            if k not in allowed or not available(e) or not isinstance(basis,list) or len(basis)!=5 or basis[1]!=by[t]["financial_model"] or basis[-1]!=k or basis[2]!=cut.year-1:continue
+            if k=="stability" and by[t]["financial_model"] not in (None,"operating_holding"):continue
+            key=tuple(basis)
+            pools[key][t]=e["value"];chosen[t,k]=(e,key)
+    for (t,k),(e,key) in chosen.items():
+        if len(pools[key])>=5:add(t,k,e,pools[key],k=="stability","same_model_period",46050303475)
+    pools=defaultdict(dict)
+    for r in valuation:
+        for k,e in r.get("ratios",{}).items():
+            if not available(e):continue
+            for level,key in keys(r,k,e).items():pools[level,key][r["ticker"]]=e["value"]
+    for r in valuation:
+        t=r["ticker"]
+        if t not in by or r.get("name")!=by[t]["name"] or r.get("financial_model")!=by[t]["financial_model"]:continue
+        for k,slot in (("per","earnings_value"),("pbr","book_value")):
+            e=r.get("ratios",{}).get(k,{})
+            if not available(e):continue
+            for level,key in keys(r,k,e).items():
+                pool=pools[level,key]
+                if len(pool)>=3:
+                    add(t,slot,e,pool,True,level,46372073030);break
+    for r in rows:
+        r["base"]=aggregate(r["base"]["detail"])
+        r["combined"]=combine(r["base"],r["leading"])
+    return dict(counts)
 
 def replay(rows,archive,stamp):
     cut=date.fromisoformat(stamp)
@@ -124,8 +184,9 @@ def main():
     rows=read(p/"records.json");summary=read(p/"summary.json")
     before={f:mean(r[f]["coverage"] for r in rows) for f in FAMILIES}
     counts=replay(rows,read("frozen/candidates.json"),summary["asof"])
+    peers=replay_naver_peers(rows,read("naver-fundamentals/records.json"),read("wics/raw_records.json"),summary["asof"])
     after={f:mean(r[f]["coverage"] for r in rows) for f in FAMILIES}
-    summary.update(actual_coverage=after,policy_coverage={f:mean(r[f]["policy_coverage"] for r in rows) for f in FAMILIES},actual_complete={f:len(rank_and_grade(rows,f)) for f in FAMILIES},archive_reuse={"run_id":ARCHIVE_RUN,"before":before,"after":after,"counts":counts})
+    summary.update(actual_coverage=after,policy_coverage={f:mean(r[f]["policy_coverage"] for r in rows) for f in FAMILIES},actual_complete={f:len(rank_and_grade(rows,f)) for f in FAMILIES},archive_reuse={"run_id":ARCHIVE_RUN,"before":before,"after":after,"counts":counts,"naver_peer_reuse":peers})
     write(p/"records.json",rows);write(p/"summary.json",summary);write(p/"archive_reuse.json",summary["archive_reuse"])
     print("ARCHIVE RECOMPUTE SUMMARY",json.dumps(summary["archive_reuse"],ensure_ascii=False),flush=True)
 
