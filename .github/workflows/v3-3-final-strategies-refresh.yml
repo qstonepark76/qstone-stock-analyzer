@@ -11,13 +11,13 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: v33-kis-readonly-token
+  cancel-in-progress: false
 jobs:
   refresh_market:
     runs-on: ubuntu-latest
     timeout-minutes: 85
-    concurrency:
-      group: v33-kis-readonly-token
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -108,9 +108,6 @@ jobs:
     needs: [refresh_market, refresh_forecast]
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    concurrency:
-      group: v33-kis-readonly-token
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
