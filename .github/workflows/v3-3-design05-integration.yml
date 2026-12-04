@@ -50,6 +50,61 @@ jobs:
           PY
           node --check design05-review/check.js
           rm design05-review/check.js
+      - name: Browser integration test (desktop and mobile)
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          python -m http.server 8765 --directory design05-review > /tmp/design05-http.log 2>&1 &
+          node - <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('fs'),assert=require('node:assert/strict');
+          (async()=>{
+            const d=JSON.parse(fs.readFileSync('design05-review/data/v33-dashboard.json','utf8'));
+            const by=new Map(d.records.map(r=>[r.ticker,r]));
+            const browser=await chromium.launch({headless:true});
+            const page=await browser.newPage({viewport:{width:1440,height:1000}});
+            const errors=[];page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://127.0.0.1:8765/v33-dashboard.html');
+            await page.waitForFunction(()=>document.getElementById('loadState').textContent==='평가 엔진 원장 연결');
+            const tickers=()=>page.locator('#stocks tr[data-stock]').evaluateAll(a=>a.map(x=>x.dataset.stock));
+            const verify=async(mode,rows,sector=false)=>{
+              await page.locator('#tabs button[data-mode="'+mode+'"]').click();
+              assert.deepEqual(await tickers(),rows.map(x=>x.ticker),mode+' order');
+              const view=await page.locator('#stocks tr[data-stock]').evaluateAll(a=>a.map(x=>({ticker:x.dataset.stock,rank:x.cells[0].innerText,score:[...x.querySelectorAll('.score-number')].map(z=>z.innerText),grade:x.cells[x.cells.length-1].innerText})));
+              for(let i=0;i<rows.length;i++){
+                const x=rows[i],v=view[i],r=by.get(x.ticker);
+                assert.equal(Number(v.rank),sector?x.sector_rank:x.rank);
+                for(const [j,f] of ['base','leading','combined'].entries())assert.equal(v.score[j],r.scores[f]===null?'—':r.scores[f].toFixed(2));
+                if(['base','leading','combined'].includes(mode))assert.ok(v.grade.includes(r.grades[mode]));
+              }
+            };
+            assert.deepEqual(await tickers(),d.top.combined.map(x=>x.ticker));
+            for(const [mode,rows] of Object.entries(d.top))await verify(mode,rows);
+            await verify('sector',Object.values(d.sectors).flatMap(x=>x.top5),true);
+            await verify('combined',d.top.combined);
+            const baseline=await tickers();
+            await page.locator('#policy').click();assert.deepEqual(await tickers(),baseline);
+            await page.locator('#actual').click();assert.deepEqual(await tickers(),baseline);
+            await page.locator('#search').fill(baseline[0]);assert.deepEqual(await tickers(),[baseline[0]]);
+            await page.locator('#search').fill('');
+            await page.locator('#stocks tr[data-stock]').first().click();
+            assert.ok(await page.locator('#drawer').isVisible());
+            assert.ok((await page.locator('#detailTitle').innerText()).includes(baseline[0]));
+            await page.locator('#close').click();
+            await page.locator('#theme').click();
+            assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+            await page.locator('#theme').click();
+            await page.screenshot({path:'design05-review/desktop.png',fullPage:true});
+            await page.setViewportSize({width:390,height:844});
+            assert.deepEqual(await tickers(),baseline);
+            await page.locator('#stocks tr[data-stock]').first().click();
+            assert.ok(await page.locator('#drawer').isVisible());
+            await page.screenshot({path:'design05-review/mobile-detail.png'});
+            assert.deepEqual(errors,[]);
+            await browser.close();
+            console.log('DESIGN05 BROWSER PASS: exact rank, score, grade, filter, theme, detail and mobile smoke checks');
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
       - uses: actions/upload-artifact@v4
         with:
           name: design05-engine-review
