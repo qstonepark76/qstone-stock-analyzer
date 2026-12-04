@@ -4,7 +4,9 @@ on:
     branches: [v3-3-strategy-eligibility-b]
     paths:
       - 'scripts/v33_forward_performance.py'
+      - 'scripts/v33_forward_price_panel.py'
       - 'tests/test_v33_forward_performance.py'
+      - 'tests/test_v33_forward_price_panel.py'
       - '.github/workflows/v3-3-forward-performance.yml'
   pull_request:
     branches: [v3-3-strategy-eligibility-b]
@@ -30,3 +32,7 @@ jobs:
       - name: Verify immutable snapshots and forward-return calculations
         run: |
           python -m unittest discover -s tests -p 'test_v33_forward_performance.py' -v
+      - name: Verify KIS adjusted-close panel and exact KRX benchmark calendar
+        run: |
+          python -m py_compile scripts/v33_forward_price_panel.py
+          python -m unittest discover -s tests -p 'test_v33_forward_price_panel.py' -v
