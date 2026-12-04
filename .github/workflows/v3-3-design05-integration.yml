@@ -58,7 +58,7 @@ jobs:
           assert m["market"]["run_id"] == m["integration"]["run_id"]
           assert m["market"]["expired"] is False
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              f.write("run_id=%s\\n" % m["market"]["run_id"])
+              print("run_id=%s" % m["market"]["run_id"], file=f)
           PY
       - uses: actions/download-artifact@v4
         with:
