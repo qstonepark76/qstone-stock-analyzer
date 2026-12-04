@@ -16,7 +16,16 @@ def is_actual_error(reason):
     r=str(reason or "").strip().lower()
     if not r:
         return False
-    if any(x in r for x in ("unverified","review","pending","metadata","changed")):
+    if r in {
+        "independent_formula_unverified","exact_source_time_review",
+        "provider_or_source_metadata","fallback_higher_priority_admission_review",
+        "higher priority existing observed slot changed",
+        "publication_and_retrieval_missing","observation_after_market_day",
+        "observation_after_market_cutoff","market_cutoff_unverified",
+        "future source retrieval","source_precedence_review",
+        "source_timing_unverified","source_metadata_unverified",
+        "peer_dependency_unverified","priority_hierarchy_unverified",
+    }:
         return False
     if r in {
         "formula_difference","score_range","missing_or_nonfinite_actual",
@@ -24,10 +33,15 @@ def is_actual_error(reason):
         "source_parse_error","industry_value_mismatch",
     }:
         return True
-    return any(x in r for x in (
+    if any(x in r for x in (
         "error","invalid","malformed","mismatch","difference",
         "nonfinite","out_of_range","parse_failure","fetch_failure",
-    ))
+        "identity","excluded",
+    )):
+        return True
+    if any(x in r for x in ("unverified","review","pending")):
+        return False
+    return False
 
 def main():
     root=Path("integration")
