@@ -10,7 +10,7 @@ from leading_naver_consensus_expand import overview,annual,annual_revision,surpr
 from leading_industry_consensus_cd import parse_revision
 from leading_naver_ajax_contract import HOST,KST
 from leading_naver_direct_ajax_probe import defaults
-from v33_preferred_sources import page_identity_ok,preferred_date,fill_missing,mobile_forecast,supplement_kis
+from v33_preferred_sources import page_identity_ok,preferred_date,fill_missing,mobile_forecast,supplement_kis,annual_forecast,chart_revision
 from leading_direct_financial import URL
 OUT=Path("audit-unified-sources")
 def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
@@ -88,16 +88,18 @@ def collect():
         sup=sup or scope
         p={"cmp_cd":t,"sDT":d,"finGubun":scope,"chartType":"svg","frq":0}
         if t in ts and scope and "op_forecast_growth" not in b:
-            a=ajax(t,"annual",{**p,"flag":"2"},ref);z=annual(a,cut.year)
+            a=ajax(t,"annual",{**p,"flag":"2"},ref);z=annual(a,cut.year) or annual_forecast(a,cut.year)
             if z:b["op_forecast_growth"]={**z,"source_ref":ref,"date":stamp,"retrieved_at":datetime.now(KST).isoformat()}
         opt=soup.find(id="itemSupItem")
         if sup:
             q={**p,"flag":"5","finGubun":sup,"acc_cd":"121500"}
-            chart=ajax(t,"op_revision",q,ref);z=annual_revision(chart,cut)
+            chart=ajax(t,"op_revision",q,ref);z=annual_revision(chart,cut) or chart_revision(chart,cut)
             if z:l["op_revision_30d"]={**z,"scope":sup,"source_ref":ref,"date":stamp,"retrieved_at":datetime.now(KST).isoformat()}
             consolidated=ajax(t,"industry_annual",{**p,"finGubun":sup,"flag":"2"},ref)
             e,why=parse_revision(consolidated,chart,sup,t,cut)
             if e:revs[t]={**e,"retrieved_at":datetime.now(KST).isoformat()}
+            elif z and str(sup) in ("1","IFRS연결","CFS") and not revs.get(t):
+                revs[t]={**z,"scope":"IFRS연결","date":stamp,"source_ref":ref,"retrieved_at":datetime.now(KST).isoformat()}
             elif why:errors["industry_"+why]+=1
             if t in ts:
                 z=surprise(ajax(t,"quarter",{**q,"frq":1},ref),cut)
