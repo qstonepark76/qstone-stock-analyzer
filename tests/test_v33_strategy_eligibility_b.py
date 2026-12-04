@@ -110,7 +110,7 @@ class Admission(unittest.TestCase):
         z={"points":1.0,"weight":2.0,"source_ref":"provider","policy_zero":False,"evidence":{"value":"N/A"}}
         self.assertIn("missing_or_nonfinite_actual",check("000150","rating",z,*args)[1])
         z={"points":1.0,"weight":2.0,"source_ref":"provider","policy_zero":False,"evidence":{"value":2.25}}
-        self.assertIn("formula_difference",check("000150","rating",z,*args[:5],["formula_difference"],False)[1])
+        self.assertIn("formula_difference",check("000150","rating",z,*args[:4],["formula_difference"],False)[1])
 
     def test_valid_policy_zero_is_not_treated_as_missing(self):
         args=(date(2026,12,2),datetime(2026,12,3,9,tzinfo=timezone.utc),{}, {},[],False)
