@@ -64,6 +64,7 @@ def main():
     p.add_argument("--limit",type=int,default=300)
     p.add_argument("--direct-source",action="store_true",help="Use KIS values without independent KRX cross-check")
     p.add_argument("--tickers-file",type=Path,help="Optional JSON list of selected tickers for gap recovery")
+    p.add_argument("--include-history",action="store_true",help="Preserve exact-session adjusted prices and daily investor net-buy quantities for read-only charts")
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     root=a.data
     asof=read(root/"latest.json")["as_of"];stamp=asof.replace("-","")
@@ -113,7 +114,15 @@ def main():
         prices=session_rows(raw,("stck_clpr",),set(days))
         pm=price_metrics(prices,days,s.get("close"),index,direct=a.direct_source)
         fm=flow_metrics(flow,days)
-        results[t]={"flow":fm,"price":pm,"flow_sessions":len(flow),"price_sessions":len(prices),"errors":errors}
+        record={"flow":fm,"price":pm,"flow_sessions":len(flow),"price_sessions":len(prices),"errors":errors}
+        if a.include_history:
+            record["history"]={
+                "price_basis":"KIS adjusted close; FID_ORG_ADJ_PRC=0",
+                "flow_basis":"KIS investor-trade-by-stock-daily net-buy quantity; shares; direct-source mode is not independently volume-reconciled",
+                "price":[{"date":d,"close":prices[d][0]} for d in days if d in prices],
+                "flow":[{"date":d,"foreign_net_buy_qty":flow[d][0],"institution_net_buy_qty":flow[d][1]} for d in days if d in flow],
+            }
+        results[t]=record
         if i%25==0:print("MARKET AUDIT",i,"/",a.limit,flush=True)
     payload={"asof":asof,"basis":"KIS exact trading sessions; adjusted price FID_ORG_ADJ_PRC=0; KOSPI benchmark; direct source without cross-check" if a.direct_source else "KIS exact KRX sessions; adjusted price FID_ORG_ADJ_PRC=0; KRX close reconciliation; KOSPI benchmark","records":results}
     (a.out/"market.json").write_text(json.dumps(payload,ensure_ascii=False,allow_nan=False),encoding="utf-8")
