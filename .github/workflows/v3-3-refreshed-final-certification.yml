@@ -23,32 +23,46 @@ jobs:
         run: |
           python -m py_compile scripts/v33_final_eligibility_certification.py
           python -m unittest discover -s tests -p 'test_v33_official*.py' -v
-      - name: Wait for current integrated score and evidence run
+      - name: Find current-session refresh run for this PR commit
+        id: refresh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run watch 47241029759 --repo "${GITHUB_REPOSITORY}" --exit-status --interval 30
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          for attempt in $(seq 1 30); do
+            RUN_ID="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow "Q Stone Park final strategies and current-session refresh" --branch "${HEAD_BRANCH}" --limit 30 --json databaseId,headSha --jq ".[] | select(.headSha == \"${HEAD_SHA}\") | .databaseId" | head -n1)"
+            if [ -n "$RUN_ID" ]; then break; fi
+            sleep 10
+          done
+          test -n "$RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Wait for current-session integrated score and evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch "${{ steps.refresh.outputs.run_id }}" --repo "${GITHUB_REPOSITORY}" --exit-status --interval 30
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-integrated-evidence
-          run-id: 47241029759
+          run-id: ${{ steps.refresh.outputs.run_id }}
           github-token: ${{ github.token }}
           path: integration
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-four
-          run-id: 47241029759
+          run-id: ${{ steps.refresh.outputs.run_id }}
           github-token: ${{ github.token }}
           path: four
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-base
-          run-id: 47241029759
+          run-id: ${{ steps.refresh.outputs.run_id }}
           github-token: ${{ github.token }}
           path: base
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-market-input
-          run-id: 47241029759
+          run-id: ${{ steps.refresh.outputs.run_id }}
           github-token: ${{ github.token }}
           path: market
       - uses: actions/download-artifact@v4
@@ -72,12 +86,14 @@ jobs:
       - name: Record actual immutable source artifact metadata
         env:
           GH_TOKEN: ${{ github.token }}
+          REFRESH_RUN_ID: ${{ steps.refresh.outputs.run_id }}
         run: |
           python - <<'PY'
           import json,subprocess,os
           repo=os.environ["GITHUB_REPOSITORY"]
+          refresh=int(os.environ["REFRESH_RUN_ID"])
           out={}
-          for key,run,name in [("integration",47241029759,"stage7-refreshed-integrated-evidence"),("market",47241029759,"stage7-refreshed-market-input"),("observations",46051543687,"leading-industry-margin-recovery-evidence")]:
+          for key,run,name in [("integration",refresh,"stage7-refreshed-integrated-evidence"),("market",refresh,"stage7-refreshed-market-input"),("observations",46051543687,"leading-industry-margin-recovery-evidence")]:
               a=json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/runs/{run}/artifacts","--paginate","--slurp"],text=True))
               rows=[x for page in a for x in page["artifacts"] if x["name"]==name and not x["expired"]]
               assert len(rows)==1,(key,len(rows))
@@ -92,6 +108,14 @@ jobs:
           cp -r frozen latest-confirmation/
           cd latest-confirmation
           python -u ../scripts/v33_official_fresh_market.py
+          python - <<'PY'
+          import json
+          fresh=json.load(open("audit-fresh-evaluation/summary.json"))
+          evaluated=json.load(open("../market/audit-fresh-evaluation/summary.json"))
+          assert fresh["asof"] >= "2026-12-04", f"market session not refreshed: {fresh['asof']}"
+          assert fresh["asof"] == evaluated["asof"], (fresh["asof"], evaluated["asof"])
+          print("CURRENT SESSION MATCH", fresh["asof"])
+          PY
       - name: Independently reconcile formula, retention, identity, raw source and fallback blockers
         run: python -u scripts/v33_final_eligibility_certification.py
       - uses: actions/download-artifact@v4
