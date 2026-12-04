@@ -41,15 +41,17 @@ def is_actual_error(reason):
     r = str(reason or "").strip().lower()
     if not r or reason in NON_BLOCKING_REVIEW_REASONS:
         return False
-    if any(token in r for token in ("unverified", "review", "pending", "metadata", "changed")):
-        return False
     if reason in ACTUAL_ERROR_REASONS:
         return True
-    return any(token in r for token in (
+    if any(token in r for token in (
         "error", "invalid", "malformed", "mismatch", "difference",
         "nonfinite", "out_of_range", "parse_failure", "fetch_failure",
         "identity", "excluded",
-    ))
+    )):
+        return True
+    if any(token in r for token in ("unverified", "review", "pending")):
+        return False
+    return False
 
 def check(t, k, z, cut, eval_at, market, wics, known_issues, identity_bad):
     """Basic data/score integrity only; external-source validity is presumed."""
