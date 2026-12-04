@@ -280,6 +280,7 @@ def discover(pages=10):
         "schema_version": 2,
         "source": "Naver Stock Research API v2",
         "collected_at": datetime.now().astimezone().isoformat(),
+        "asof": asof.isoformat(),
         "candidate_count": len(candidates),
         "source_total_count": total_count,
         "verified_for_scoring": 0,
