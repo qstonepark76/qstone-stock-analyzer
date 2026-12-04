@@ -7,9 +7,12 @@ on:
       - 'scripts/build_v33_design05_engine_preview.py'
       - 'scripts/v33_design05_chart_data.py'
       - 'scripts/v33_design05_supplemental_data.py'
+      - 'scripts/discover_broker_reports.py'
+      - 'scripts/verify_broker_reports.py'
       - 'tests/test_v33_design05_chart_data.py'
       - 'tests/test_v33_design05_supplemental_data.py'
       - 'data/analyst_reports.json'
+      - 'data/analyst_report_candidates.json'
       - '.github/workflows/v3-3-design05-integration.yml'
 permissions:
   contents: read
@@ -25,6 +28,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install public report collector dependency
+        run: pip install requests
       - name: Find latest upstream certification for the strategy branch
         id: upstream
         env:
@@ -72,6 +77,48 @@ jobs:
           run-id: 46372073030
           github-token: ${{ github.token }}
           path: wics
+      - name: Refresh public broker reports against the exact current KRX universe
+        env:
+          REPORT_DISCOVERY_PAGES: '30'
+          REPORT_DISCOVERY_PAGE_SIZE: '50'
+        run: |
+          python - <<'PY'
+          import json,shutil
+          from pathlib import Path
+          market=Path("market/audit-fresh-evaluation")
+          asof=json.load(open(market/"summary.json"))["asof"]
+          raw=json.load(open(market/"raw_market_top300.json"))
+          assert isinstance(raw,list) and len(raw)>=200
+          assert all(x.get("ticker") and x.get("name") for x in raw)
+          history=Path("data/history");history.mkdir(parents=True,exist_ok=True)
+          target=history/(asof.replace("-","")+".json")
+          shutil.copy2(market/"raw_market_top300.json",target)
+          print("REPORT KRX UNIVERSE",json.dumps({"asof":asof,"records":len(raw),"snapshot":str(target)},ensure_ascii=False))
+          with open("/tmp/report_asof.txt","w") as f:f.write(asof)
+          PY
+          ASOF="$(cat /tmp/report_asof.txt)"
+          REPORT_ASOF_DATE="$ASOF" REPORT_DISCOVERY_PAGES="$REPORT_DISCOVERY_PAGES" REPORT_DISCOVERY_PAGE_SIZE="$REPORT_DISCOVERY_PAGE_SIZE" python -u scripts/discover_broker_reports.py
+          REPORT_ASOF_DATE="$ASOF" python -u scripts/verify_broker_reports.py
+          python - <<'PY'
+          import json,datetime
+          asof=json.load(open("market/audit-fresh-evaluation/summary.json"))["asof"]
+          candidates=json.load(open("data/analyst_report_candidates.json"))
+          ledger=json.load(open("data/analyst_reports.json"))
+          rows=candidates.get("candidates",[])
+          verified=ledger.get("reports",[])
+          latest=max((x.get("published_at","") for x in rows),default="")
+          assert candidates.get("errors")==[], candidates.get("errors")
+          assert candidates.get("collected_at","")[:10]==asof
+          assert len(rows)>=500, len(rows)
+          assert latest and (datetime.date.fromisoformat(asof)-datetime.date.fromisoformat(latest)).days<=7, latest
+          assert ledger.get("verified_count_this_run",0)>0
+          assert all(x.get("published_at","")<=asof for x in verified)
+          print("CURRENT BROKER REPORT LEDGER",json.dumps({
+              "asof":asof,"candidates":len(rows),"verified_this_run":ledger["verified_count_this_run"],
+              "ledger_total":len(verified),"covered_tickers":len({x["ticker"] for x in verified}),
+              "latest_report_date":latest
+          },ensure_ascii=False))
+          PY
       - name: Verify input contract and build read-only DESIGN 05 preview
         run: python -u scripts/build_v33_design05_engine_preview.py
       - name: Run DESIGN 05 chart data unit tests
