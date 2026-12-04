@@ -1,4 +1,4 @@
-name: Q Stone Park B per-strategy admission
+name: Q Stone Park B per-strategy admission post-certification audit
 on:
   pull_request:
     branches: [v3-3-final-eligibility-certification]
@@ -12,9 +12,9 @@ permissions:
   contents: read
   actions: read
 jobs:
-  strategy_admission:
+  strategy_admission_audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,84 +23,71 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install requests beautifulsoup4 pymupdf
-      - name: Test independent admission and unchanged scoring
+      - name: Test approved admission policy and unchanged score contract
         run: |
           PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_strategy_eligibility_b.py' -v
           PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_official*.py' -v
-      - uses: actions/download-artifact@v4
-        with:
-          name: latest-integrated-gate-evidence
-          run-id: 47066136035
-          github-token: ${{ github.token }}
-          path: integration
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage5-7-final-eligibility-evidence
-          run-id: 47067511404
-          github-token: ${{ github.token }}
-          path: certification-download
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-gate-latest-market-input
-          run-id: 47035557054
-          github-token: ${{ github.token }}
-          path: market
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-integrated
-          run-id: 46667454733
-          github-token: ${{ github.token }}
-          path: frozen
-      - uses: actions/download-artifact@v4
-        with:
-          name: latest-four-integrated
-          run-id: 47066136035
-          github-token: ${{ github.token }}
-          path: four
-      - uses: actions/download-artifact@v4
-        with:
-          name: latest-base-integrated
-          run-id: 47066136035
-          github-token: ${{ github.token }}
-          path: base
-      - uses: actions/download-artifact@v4
-        with:
-          name: wics-valuation-recovery-evidence
-          run-id: 46372073030
-          github-token: ${{ github.token }}
-          path: wics
-      - uses: actions/download-artifact@v4
-        with:
-          name: six-resume-quarterly
-          run-id: 47008377702
-          github-token: ${{ github.token }}
-          path: resume-quarterly
-      - name: Restore final audit and exact source metadata
+      - name: Find final certification run for this exact PR commit
+        id: certification
         env:
           GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_BRANCH: ${{ github.head_ref }}
         run: |
-          cp -r certification-download/audit-final-eligibility certification
+          for attempt in $(seq 1 30); do
+            RUN_ID="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow "Q Stone Park refreshed session final certification" --branch "${HEAD_BRANCH}" --limit 30 --json databaseId,headSha --jq ".[] | select(.headSha == \"${HEAD_SHA}\") | .databaseId" | head -n1)"
+            if [ -n "$RUN_ID" ]; then break; fi
+            sleep 10
+          done
+          test -n "$RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Wait for final certification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch "${{ steps.certification.outputs.run_id }}" --repo "${GITHUB_REPOSITORY}" --exit-status --interval 30
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-final-certification
+          run-id: ${{ steps.certification.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: certification
+      - name: Audit current-session admission, rankings and factor-sector lists
+        run: |
           python - <<'PY'
           import json
-          a=json.load(open("certification-download/artifact-metadata.json"))["market"]
-          assert a["run_id"]==47035557054
-          json.dump(a,open("market-artifact.json","w"))
+          from pathlib import Path
+          root=Path("certification")
+          b=json.load(open(root/"audit-strategy-b/summary.json"))
+          ranks=json.load(open(root/"audit-strategy-b/eligible_ranks.json"))
+          stage7=json.load(open(root/"audit-stage7-strategies/summary.json"))
+          latest=json.load(open(root/"latest-confirmation/audit-fresh-evaluation/summary.json"))
+          assert b["asof"] >= "2026-12-04", b["asof"]
+          assert b["asof"] == b["latest_confirmed_session"] == latest["asof"] == ranks["asof"] == stage7["asof"]
+          assert b["fresh_market_identity"] is True
+          assert b["stage5_policy_complete"] and b["stage6_policy_complete"]
+          assert b["core_strategy_ranks_ready"] and b["official_ranking"]
+          assert b["source_policy_exception_count"] == 0
+          for family in ("base","leading","combined"):
+              assert b["official_rank_counts"][family] > 0
+              assert b["official_rank_counts"][family] == len(ranks["records"][family])
+              assert b["eligible_counts"][family] == b["official_rank_counts"][family] + b["eligible_unranked_counts"][family]
+          assert stage7["stage7_snapshot_complete"] and stage7["factor_sector_rank_validation_pass"]
+          assert all(stage7["core_top15_counts"][f] == 15 for f in ("base","leading","combined"))
+          assert all(stage7["factor_top10_counts"][f] == 10 for f in ("financial","growth","valuation","momentum","foreign_flow","institution_flow"))
+          assert stage7["sector_unclassified"] == []
+          assert stage7["sector_classified_count"] == b["official_rank_counts"]["base"]
+          print("B ADMISSION AUDIT PASS",json.dumps({
+              "asof":b["asof"],"universe":b["universe"],
+              "official_rank_counts":b["official_rank_counts"],
+              "actual_coverage":b["actual_coverage"],
+              "factor_top10":stage7["factor_top10_counts"],
+              "core_top15":stage7["core_top15_counts"],
+              "sector_count":stage7["sector_count"]
+          },ensure_ascii=False))
           PY
-      - name: Check latest confirmed session
-        env:
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-        run: |
-          mkdir -p latest-confirmation
-          cp -r frozen latest-confirmation/
-          cd latest-confirmation
-          python -u ../scripts/v33_official_fresh_market.py
-      - name: Generate positive certificates and strategy-level eligibility
-        run: python -u scripts/v33_strategy_eligibility_b.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: strategy-b-admission-evidence
-          path: |
-            audit-strategy-b/
-            latest-confirmation/audit-fresh-evaluation/summary.json
+          name: strategy-b-current-session-audit
+          path: certification/
           retention-days: 30
