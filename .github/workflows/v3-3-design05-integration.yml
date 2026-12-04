@@ -108,7 +108,7 @@ jobs:
           verified=ledger.get("reports",[])
           latest=max((x.get("published_at","") for x in rows),default="")
           assert candidates.get("errors")==[], candidates.get("errors")
-          assert candidates.get("collected_at","")[:10]==asof
+          assert candidates.get("asof")==asof
           assert len(rows)>=500, len(rows)
           assert latest and (datetime.date.fromisoformat(asof)-datetime.date.fromisoformat(latest)).days<=7, latest
           assert ledger.get("verified_count_this_run",0)>0
