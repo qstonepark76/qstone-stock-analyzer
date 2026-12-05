@@ -1,0 +1,37 @@
+name: Q Stone Park daily export gate test
+on:
+  push:
+    branches: [v3-3-release-preparation]
+    paths:
+      - scripts/v33_prepare_daily_export.py
+      - .github/workflows/v3-3-daily-export-gate-test.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: v33-public-site
+          path: prior-public
+          persist-credentials: false
+      - name: Check public manifest and reject duplicate-date publication using actual deployed files
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          from pathlib import Path
+          import tempfile
+          from v33_prepare_daily_export import build,read,sha,FILES
+          p=Path("prior-public")
+          m=read(p/"manifest.json")
+          assert all(sha(p/f)==m["files"][f] for f in FILES)
+          with tempfile.TemporaryDirectory() as t:
+              try:build(p,p,Path(t)/"out",1)
+              except ValueError as e:assert str(e)=="no new trading session",str(e)
+              else:raise AssertionError("same-day publication should not happen")
+          print("ACTUAL PUBLISHED SNAPSHOT: integrity and no-repeat protection passed",m["market_asof"])
+          PY
