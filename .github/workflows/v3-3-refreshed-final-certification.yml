@@ -101,7 +101,7 @@ jobs:
           import json
           fresh=json.load(open("audit-fresh-evaluation/summary.json"))
           evaluated=json.load(open("../market/audit-fresh-evaluation/summary.json"))
-          assert fresh["asof"] >= "2026-12-03", f"latest confirmed KRX session is too old: {fresh['asof']}"
+          assert fresh["asof"] >= "2026-12-04", f"latest confirmed KRX session is too old: {fresh['asof']}"
           assert fresh["asof"] == evaluated["asof"], (fresh["asof"], evaluated["asof"])
           print("CURRENT SESSION MATCH", fresh["asof"])
           PY
