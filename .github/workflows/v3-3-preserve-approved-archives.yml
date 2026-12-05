@@ -1,0 +1,272 @@
+name: Q Stone Park preserve approved archive inputs
+on:
+  push:
+    branches: [v3-3-release-preparation]
+    paths: [.github/workflows/v3-3-preserve-approved-archives.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Restore approved final-eight-integrated from run 46667454733
+        uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: preserved/final-eight-integrated
+      - name: Renew existing approved final-eight-integrated retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-eight-integrated
+          path: preserved/final-eight-integrated/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved seven-naver-forecast from run 46600778249
+        uses: actions/download-artifact@v4
+        with:
+          name: seven-naver-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: preserved/seven-naver-forecast
+      - name: Renew existing approved seven-naver-forecast retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: seven-naver-forecast
+          path: preserved/seven-naver-forecast/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved seven-industry-forecast from run 46600778249
+        uses: actions/download-artifact@v4
+        with:
+          name: seven-industry-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: preserved/seven-industry-forecast
+      - name: Renew existing approved seven-industry-forecast retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: seven-industry-forecast
+          path: preserved/seven-industry-forecast/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved wics-valuation-recovery-evidence from run 46372073030
+        uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: preserved/wics-valuation-recovery-evidence
+      - name: Renew existing approved wics-valuation-recovery-evidence retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          path: preserved/wics-valuation-recovery-evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved v33-official-fresh-dart from run 46780703647
+        uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: preserved/v33-official-fresh-dart
+      - name: Renew existing approved v33-official-fresh-dart retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-fresh-dart
+          path: preserved/v33-official-fresh-dart/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved v33-official-fresh-market from run 46780703647
+        uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: preserved/v33-official-fresh-market
+      - name: Renew existing approved v33-official-fresh-market retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-fresh-market
+          path: preserved/v33-official-fresh-market/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved v33-official-fresh-integrated-diagnostic from run 46780703647
+        uses: actions/download-artifact@v4
+        with:
+          name: v33-official-fresh-integrated-diagnostic
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: preserved/v33-official-fresh-integrated-diagnostic
+      - name: Renew existing approved v33-official-fresh-integrated-diagnostic retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: v33-official-fresh-integrated-diagnostic
+          path: preserved/v33-official-fresh-integrated-diagnostic/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved leading-industry-margin-recovery-evidence from run 46051543687
+        uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: preserved/leading-industry-margin-recovery-evidence
+      - name: Renew existing approved leading-industry-margin-recovery-evidence retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          path: preserved/leading-industry-margin-recovery-evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved v33-financial-expanded-source from run 45657812226
+        uses: actions/download-artifact@v4
+        with:
+          name: v33-financial-expanded-source
+          run-id: 45657812226
+          github-token: ${{ github.token }}
+          path: preserved/v33-financial-expanded-source
+      - name: Renew existing approved v33-financial-expanded-source retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: v33-financial-expanded-source
+          path: preserved/v33-financial-expanded-source/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved final-eight-regulatory from run 46667454733
+        uses: actions/download-artifact@v4
+        with:
+          name: final-eight-regulatory
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: preserved/final-eight-regulatory
+      - name: Renew existing approved final-eight-regulatory retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-eight-regulatory
+          path: preserved/final-eight-regulatory/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved leading-roadmap-outlook-evidence from run 46039339525
+        uses: actions/download-artifact@v4
+        with:
+          name: leading-roadmap-outlook-evidence
+          run-id: 46039339525
+          github-token: ${{ github.token }}
+          path: preserved/leading-roadmap-outlook-evidence
+      - name: Renew existing approved leading-roadmap-outlook-evidence retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: leading-roadmap-outlook-evidence
+          path: preserved/leading-roadmap-outlook-evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved v33-merged-peer-evidence from run 45726349207
+        uses: actions/download-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: preserved/v33-merged-peer-evidence
+      - name: Renew existing approved v33-merged-peer-evidence retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: v33-merged-peer-evidence
+          path: preserved/v33-merged-peer-evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved leading-stage5-margin-evidence from run 46034168630
+        uses: actions/download-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: preserved/leading-stage5-margin-evidence
+      - name: Renew existing approved leading-stage5-margin-evidence retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: leading-stage5-margin-evidence
+          path: preserved/leading-stage5-margin-evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved seven-report-evidence from run 46600778249
+        uses: actions/download-artifact@v4
+        with:
+          name: seven-report-evidence
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: preserved/seven-report-evidence
+      - name: Renew existing approved seven-report-evidence retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: seven-report-evidence
+          path: preserved/seven-report-evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved six-resume-quarterly from run 47008377702
+        uses: actions/download-artifact@v4
+        with:
+          name: six-resume-quarterly
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: preserved/six-resume-quarterly
+      - name: Renew existing approved six-resume-quarterly retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: six-resume-quarterly
+          path: preserved/six-resume-quarterly/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved six-resume-price from run 47008377702
+        uses: actions/download-artifact@v4
+        with:
+          name: six-resume-price
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: preserved/six-resume-price
+      - name: Renew existing approved six-resume-price retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: six-resume-price
+          path: preserved/six-resume-price/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Restore approved leading-direct-fundamental-score-evidence from run 46050303475
+        uses: actions/download-artifact@v4
+        with:
+          name: leading-direct-fundamental-score-evidence
+          run-id: 46050303475
+          github-token: ${{ github.token }}
+          path: preserved/leading-direct-fundamental-score-evidence
+      - name: Renew existing approved leading-direct-fundamental-score-evidence retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: leading-direct-fundamental-score-evidence
+          path: preserved/leading-direct-fundamental-score-evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Record original archive provenance
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          inputs=[{"name":"final-eight-integrated","run":"46667454733"},{"name":"seven-naver-forecast","run":"46600778249"},{"name":"seven-industry-forecast","run":"46600778249"},{"name":"wics-valuation-recovery-evidence","run":"46372073030"},{"name":"v33-official-fresh-dart","run":"46780703647"},{"name":"v33-official-fresh-market","run":"46780703647"},{"name":"v33-official-fresh-integrated-diagnostic","run":"46780703647"},{"name":"leading-industry-margin-recovery-evidence","run":"46051543687"},{"name":"v33-financial-expanded-source","run":"45657812226"},{"name":"final-eight-regulatory","run":"46667454733"},{"name":"leading-roadmap-outlook-evidence","run":"46039339525"},{"name":"v33-merged-peer-evidence","run":"45726349207"},{"name":"leading-stage5-margin-evidence","run":"46034168630"},{"name":"seven-report-evidence","run":"46600778249"},{"name":"six-resume-quarterly","run":"47008377702"},{"name":"six-resume-price","run":"47008377702"},{"name":"leading-direct-fundamental-score-evidence","run":"46050303475"}]
+          records=[]
+          for x in inputs:
+              root=Path("preserved")/x["name"]
+              files={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
+              assert files,x["name"]
+              records.append({"name":x["name"],"original_run":int(x["run"]),"file_count":len(files),"sha256":files})
+          Path("archive-provenance.json").write_text(json.dumps({"inputs":records},ensure_ascii=False,indent=2))
+          print("APPROVED ARCHIVE INPUTS PRESERVED",len(records))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: approved-archive-provenance
+          path: archive-provenance.json
+          if-no-files-found: error
+          retention-days: 90
