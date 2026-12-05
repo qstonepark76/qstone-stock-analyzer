@@ -1,0 +1,49 @@
+name: Export validated DESIGN 05 website snapshot
+on:
+  push:
+    branches: [v3-3-release-preparation]
+    paths: [.github/workflows/v3-3-export-site.yml]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: v33-site-export
+  cancel-in-progress: false
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-release-candidate
+          run-id: 47527162038
+          github-token: ${{ github.token }}
+          path: validated-site
+      - name: Validate and export only public website files
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          p=Path("validated-site")
+          d=json.loads((p/"data/v33-dashboard.json").read_text())
+          assert d["count"]==289 and d["market_asof"]=="2026-12-03"
+          assert all(d["actual"][f]>=95 for f in ("base","leading","combined"))
+          files=["index.html","data/v33-dashboard.json","data/v33-chart-history.json","data/v33-performance-panel.json","data/v33-evaluation-history.json"]
+          out=Path("/tmp/qstone-public-site");out.mkdir()
+          import shutil
+          for f in files:
+              target=out/f;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p/f,target)
+          manifest={"schema":"qstone-v33-public-site-1","market_asof":d["market_asof"],"validated_run":47527162038,"count":d["count"],"coverage":d["actual"],"official_recommendation":False,"files":{f:hashlib.sha256((out/f).read_bytes()).hexdigest() for f in files}}
+          (out/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False))
+          print("VALIDATED SITE EXPORT",manifest["market_asof"],manifest["count"])
+          PY
+          cd /tmp/qstone-public-site
+          git init -b v33-public-site
+          git config user.name "QStonePark Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add .
+          git commit -m "Export validated December 3 DESIGN 05 snapshot"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/v33-public-site
+        env:
+          GH_TOKEN: ${{ github.token }}
