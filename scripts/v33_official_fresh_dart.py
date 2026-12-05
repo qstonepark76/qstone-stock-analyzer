@@ -1,7 +1,7 @@
 """Fresh direct DART annual source intake, preserving approved definitions.
 Current KOSPI raw top300 before final exclusions; no historical rank inference.
 """
-import json,time
+import json,time,re
 from pathlib import Path
 from datetime import date,datetime,timezone,timedelta
 from collections import Counter
@@ -14,6 +14,57 @@ from leading_fundamental_inputs import receipt_day
 from financial_industry import financial_model_for
 from final_leading_model import finite
 ROOT=Path("audit-fresh-dart")
+
+def _norm_issuer_name(value):
+    name = re.sub(r"\s+", "", str(value or "")).casefold()
+    for suffix in ("주식회사", "유한책임회사", "유한회사", "(주)", "㈜"):
+        if name.startswith(suffix):
+            name = name[len(suffix):]
+        if name.endswith(suffix):
+            name = name[:-len(suffix)]
+    return name.replace("(", "").replace(")", "").replace("㈜", "")
+
+def resolve_direct_classification(ticker, corp, market_name, master_record, company_info):
+    """Classify a newly added KOSPI common issuer from exact DART/KRX identity.
+
+    A valid non-financial industry code maps to the approved general-company
+    model (None). Unmapped financial issuers remain pending rather than being
+    forced into an industrial model.
+    """
+    if not isinstance(master_record, dict) or not isinstance(company_info, dict):
+        return None
+    master = master_record.get("master") or {}
+    market = master_record.get("market_record") or {}
+    if (
+        master_record.get("status") != "master_received"
+        or master.get("share_type") != "보통주"
+        or market.get("ticker") != ticker
+        or market.get("name") != market_name
+        or _norm_issuer_name(master.get("short_name")) != _norm_issuer_name(market_name)
+    ):
+        return None
+    corp_name = company_info.get("corp_name")
+    code = str(company_info.get("induty_code") or "").strip()
+    if (
+        company_info.get("status") != "000"
+        or company_info.get("corp_code") != corp
+        or str(company_info.get("stock_code") or "").strip() != ticker
+        or company_info.get("corp_cls") != "Y"
+        or not corp_name
+        or _norm_issuer_name(corp_name) != _norm_issuer_name(market_name)
+        or not code.isdigit()
+    ):
+        return None
+    model = financial_model_for(ticker, code)
+    if model == "financial_unclassified":
+        return None
+    return {
+        "financial_model": model,
+        "industry_code": code,
+        "source": "DART company.json + KRX security master",
+        "corp_code": corp,
+        "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat(),
+    }
 def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
 def write(p,v):p.parent.mkdir(exist_ok=True,parents=True);p.write_text(json.dumps(v,ensure_ascii=False,allow_nan=False),encoding="utf-8")
 def main():
@@ -36,9 +87,12 @@ def main():
         if not classification_known and corp and master[t].get("status")=="master_received" and master[t]["master"].get("share_type")=="보통주":
             try:
                 h=session.get("https://opendart.fss.or.kr/api/company.json",params={"crtfc_key":DART_KEY,"corp_code":corp},timeout=(5,20),allow_redirects=False)
-                h.raise_for_status();c=h.json();code=str(c.get("induty_code") or "")
-                if c.get("status")=="000" and c.get("stock_code")==t and c.get("corp_code")==corp and c.get("corp_cls")=="Y" and t=="456040" and code=="20129":
-                    classification_known=True;model=None;direct_classification={"source":"DART company.json + KRX master","corp_code":corp,"industry_code":code,"retrieved_at":datetime.now(timezone(timedelta(hours=9))).isoformat()};o={**o,"industry_code":code};counts["direct_classification"]+=1
+                h.raise_for_status();company_info=h.json()
+                direct_classification=resolve_direct_classification(t,corp,r["name"],master[t],company_info)
+                if direct_classification:
+                    classification_known=True;model=direct_classification["financial_model"];o={**o,"industry_code":direct_classification["industry_code"]};counts["direct_classification"]+=1
+                else:
+                    counts["direct_classification_unresolved"]+=1
             except (requests.RequestException,ValueError,TypeError,KeyError):counts["classification_error"]+=1
         rec={"ticker":t,"name":r["name"],"corp_code":corp,"financial_model":model,"classification_known":classification_known,"industry_code":o.get("industry_code"),"metrics":{},"status":"missing"}
         if direct_classification:rec["direct_classification"]=direct_classification
