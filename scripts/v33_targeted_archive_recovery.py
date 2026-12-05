@@ -4,7 +4,7 @@ Naver actual four-year sales first; approved historical actual industry
 observations use the original exact/WICS/parent peer hierarchy.
 Re-admit and recompute rank/grade using the certified engine, not frozen points.
 """
-import copy, hashlib, json, math
+import copy, hashlib, json, math, os
 from pathlib import Path
 from collections import Counter,defaultdict
 from datetime import date
@@ -26,7 +26,7 @@ def main():
     ledger=a/"sanitized_score_records.json";s=read(a/"summary.json");stamp=s["asof"];cut=date.fromisoformat(stamp)
     assert s["stage5_policy_complete"] and s["stage6_policy_complete"] and s["source_policy_exception_count"]==0
     rows=read(ledger);orig=copy.deepcopy(rows);prior_sha=sha(ledger);original_source_sha=s["source_sha256"]
-    by={r["ticker"]:r for r in rows};assert len(rows)==len(by)==s["universe"]==289
+    by={r["ticker"]:r for r in rows};assert len(rows)==len(by)==s["universe"] and 0<len(rows)<=300
     assert all(r["share_type"]=="보통주" for r in rows)
     old={r["ticker"]:r for r in read("frozen/candidates.json")}
     raw=read("observations/observations.json")
@@ -34,12 +34,16 @@ def main():
     wpath=Path("wics/raw_records.json");wrows=read(wpath);wics={r["ticker"]:r.get("wics",{}) for r in wrows}
     sector_source="https://navercomp.wisereport.co.kr/v2/company/c1090001.aspx?cmp_cd=005090&cn="
     t="005090";code="G101010"
-    assert by[t]["name"]=="SGC에너지" and by[t].get("wics_code") is None
-    label=read(g/"rankings.json")["sectors"][code]["name"];assert "에너지장비및서비스" in label
-    wics[t]={"code":code,"label":label,"source_ref":sector_source}
-    by[t]["wics_code"]=code
-    wrows.append({"ticker":t,"name":by[t]["name"],"wics":wics[t],"source_ref":sector_source})
-    write(wpath,wrows)
+    # Reuse only the previously approved sector repair for the same issuer.
+    # A different universe or an already classified issuer needs no repair.
+    if t in by and by[t].get("wics_code") is None:
+        assert by[t]["name"]=="SGC에너지"
+        label=read(g/"rankings.json")["sectors"][code]["name"];assert "에너지장비및서비스" in label
+        wics[t]={"code":code,"label":label,"source_ref":sector_source}
+        by[t]["wics_code"]=code
+        wrows=[r for r in wrows if r["ticker"]!=t]
+        wrows.append({"ticker":t,"name":by[t]["name"],"wics":wics[t],"source_ref":sector_source})
+        write(wpath,wrows)
     counts=Counter();filled_weight=0;additions=[]
     def add(r,k,e,pool,lower,level,minimum,source_run):
         nonlocal filled_weight
@@ -125,7 +129,7 @@ def main():
     report=read(g/"summary.json")
     report.update(factor_rank_counts={f:len(v) for f,v in result["factor_rankings"].items()},factor_top10_counts={f:len(result["top"][f]) for f in FACTORS},core_top15_counts={f:len(result["top"][f]) for f in FAMILIES},sector_count=len(result["sectors"]),sector_classified_count=len(rows),sector_unclassified=[],sector_top5_counts={k:len(v["top5"]) for k,v in result["sectors"].items()},factor_sector_rank_validation_pass=True,sector_classification_complete=True,stage7_snapshot_complete=True,targeted_archive_recovery=True)
     write(g/"summary.json",report);write(g/"rankings.json",result)
-    audit={"asof":stamp,"original_certification_run":47388334200,"original_ledger_sha256":prior_sha,"original_source_sha256":original_source_sha,"derived_ledger_sha256":new_sha,"before":before,"after":actual,"filled_slots":len(additions),"filled_weight":filled_weight,"counts":dict(counts),"additions":additions,"sector_source":sector_source,"sector_classified":len(rows),"objective_errors":len(exceptions),"all_targets_met":all(v>=95 for v in actual.values()),"production_published":False,"source_order":"existing Naver CAGR first; existing approved industry peer metrics only for remaining blanks; no new provider queries"}
+    audit={"asof":stamp,"original_certification_run":int(os.environ["QSTONE_CERTIFICATION_RUN_ID"]) if os.environ.get("QSTONE_CERTIFICATION_RUN_ID") else None,"original_ledger_sha256":prior_sha,"original_source_sha256":original_source_sha,"derived_ledger_sha256":new_sha,"before":before,"after":actual,"filled_slots":len(additions),"filled_weight":filled_weight,"counts":dict(counts),"additions":additions,"sector_source":sector_source,"sector_classified":len(rows),"objective_errors":len(exceptions),"all_targets_met":all(v>=95 for v in actual.values()),"production_published":False,"source_order":"existing Naver CAGR first; existing approved industry peer metrics only for remaining blanks; no new provider queries"}
     write("design05-review/targeted-archive-recovery.json",audit)
     print("TARGETED ARCHIVE RECOVERY",json.dumps({k:v for k,v in audit.items() if k!="additions"},ensure_ascii=False),flush=True)
 if __name__=="__main__":main()

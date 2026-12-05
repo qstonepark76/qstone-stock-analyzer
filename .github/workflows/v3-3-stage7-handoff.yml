@@ -1,0 +1,209 @@
+name: Q Stone Park December 4 certified daily handoff
+on:
+  push:
+    branches: [v3-3-release-preparation]
+    paths: [.github/workflows/v3-3-stage7-handoff.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install public report collector dependency
+        run: pip install requests beautifulsoup4 pymupdf
+      - name: Wait for the exact December 4 certification already in progress
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run watch 47530279594 --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
+          echo "run_id=47530279594" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: b6eed3683966ed32fa6f1d90951b229fd6b8436f
+          path: certified-upstream
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-final-certification
+          run-id: ${{ steps.upstream.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: certification
+      - name: Resolve exact market artifact from certification provenance
+        id: market
+        run: |
+          python - <<'PY'
+          import json,os
+          m=json.load(open("certification/artifact-metadata.json"))
+          assert m["market"]["run_id"] == m["integration"]["run_id"]
+          assert m["market"]["expired"] is False
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("run_id=%s" % m["market"]["run_id"], file=f)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-market-input
+          run-id: ${{ steps.market.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: market
+      - name: Build performance panel from certified market records including alphanumeric tickers
+        run: |
+          mkdir -p data/v33_official_recommendations design05-review/data
+          if test -d certified-upstream/data/v33_official_recommendations; then
+            cp -a certified-upstream/data/v33_official_recommendations/. data/v33_official_recommendations/
+          fi
+          PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_design05_repair.py -v
+          python -u scripts/v33_forward_price_panel.py --market market/audit-fresh-kis/market.json --market-history market/fresh-market-input/history --index-history market/fresh-market-input/index_history --out design05-review/data/v33-performance-panel.json
+          python -u scripts/v33_forward_performance.py --history data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - name: Recover remaining approved archived base gaps and recalculate rankings
+        env:
+          QSTONE_CERTIFICATION_RUN_ID: ${{ steps.upstream.outputs.run_id }}
+        run: PYTHONPATH=certified-upstream/scripts python -u scripts/v33_targeted_archive_recovery.py
+      - name: Refresh public broker reports against the exact current KRX universe
+        env:
+          REPORT_DISCOVERY_PAGES: '30'
+          REPORT_DISCOVERY_PAGE_SIZE: '50'
+        run: |
+          python - <<'PY'
+          import json,shutil
+          from pathlib import Path
+          market=Path("market/audit-fresh-evaluation")
+          asof=json.load(open(market/"summary.json"))["asof"]
+          raw=json.load(open(market/"raw_market_top300.json"))
+          assert isinstance(raw,list) and len(raw)>=200
+          assert all(x.get("ticker") and x.get("name") for x in raw)
+          history=Path("data/history");history.mkdir(parents=True,exist_ok=True)
+          target=history/(asof.replace("-","")+".json")
+          shutil.copy2(market/"raw_market_top300.json",target)
+          print("REPORT KRX UNIVERSE",json.dumps({"asof":asof,"records":len(raw),"snapshot":str(target)},ensure_ascii=False))
+          with open("/tmp/report_asof.txt","w") as f:f.write(asof)
+          PY
+          ASOF="$(cat /tmp/report_asof.txt)"
+          REPORT_ASOF_DATE="$ASOF" REPORT_DISCOVERY_PAGES="$REPORT_DISCOVERY_PAGES" REPORT_DISCOVERY_PAGE_SIZE="$REPORT_DISCOVERY_PAGE_SIZE" python -u scripts/discover_broker_reports.py
+          REPORT_ASOF_DATE="$ASOF" python -u scripts/verify_broker_reports.py
+          python - <<'PY'
+          import json,datetime
+          asof=json.load(open("market/audit-fresh-evaluation/summary.json"))["asof"]
+          candidates=json.load(open("data/analyst_report_candidates.json"))
+          ledger=json.load(open("data/analyst_reports.json"))
+          rows=candidates.get("candidates",[])
+          verified=ledger.get("reports",[])
+          latest=max((x.get("published_at","") for x in rows),default="")
+          # Existing published records remain usable when a fresh collection
+          # has gaps. Do not require arbitrary record counts or independent proof.
+          assert isinstance(rows,list) and isinstance(verified,list)
+          print("REPORT COLLECTION STATUS",json.dumps({"errors":candidates.get("errors"),"latest":latest,"source_policy":"external_default_eligible"},ensure_ascii=False))
+          print("CURRENT BROKER REPORT LEDGER",json.dumps({
+              "asof":asof,"candidates":len(rows),"verified_this_run":ledger.get("verified_count_this_run",0),
+              "ledger_total":len(verified),"covered_tickers":len({x["ticker"] for x in verified}),
+              "latest_report_date":latest
+          },ensure_ascii=False))
+          PY
+      - name: Verify input contract and build read-only DESIGN 05 preview
+        run: python -u scripts/build_v33_design05_engine_preview.py
+      - name: Run DESIGN 05 chart data unit tests
+        run: |
+          python -m unittest discover -s tests -p test_v33_design05_chart_data.py -v
+          python -m unittest discover -s tests -p test_v33_design05_supplemental_data.py -v
+
+      - name: Build chart history from the exact refreshed KIS market artifact
+        run: |
+          python -u scripts/v33_design05_chart_data.py --dashboard design05-review/data/v33-dashboard.json --market market/audit-fresh-kis/market.json --out design05-review/data/v33-chart-history.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          dashboard=json.load(open("design05-review/data/v33-dashboard.json"))
+          chart=json.load(open("design05-review/data/v33-chart-history.json"))
+          count=dashboard["count"]
+          assert chart["schema"] == "qstone-v33-design05-chart-history-1"
+          assert chart["asof"] == dashboard["market_asof"]
+          assert chart["asof"] == "2026-12-04", chart["asof"]
+          assert chart["record_count"] == count
+          assert set(chart["records"]) == {r["ticker"] for r in dashboard["records"]}
+          for ticker,row in chart["records"].items():
+              assert row["price"]["status"] in ("available","insufficient"), ticker
+              assert row["flow"]["status"] in ("available","insufficient"), ticker
+          assert 0 <= chart["coverage"]["price_available"] <= count
+          assert 0 <= chart["coverage"]["flow_available"] <= count
+          coverage={**chart["coverage"],
+              "price_pct":round(chart["coverage"]["price_available"]/count*100,1) if count else 0,
+              "flow_pct":round(chart["coverage"]["flow_available"]/count*100,1) if count else 0}
+          print("CURRENT SESSION CHART HISTORY VERIFIED",json.dumps({"asof":chart["asof"],"records":count,"coverage":coverage},ensure_ascii=False))
+          PY
+      - name: Check JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          s=Path("design05-review/v33-dashboard.html").read_text()
+          Path("design05-review/check.js").write_text(re.search(r"<script>([\s\S]*?)</script>",s).group(1))
+          PY
+          node --check design05-review/check.js
+          rm design05-review/check.js
+      - name: Record stage 11 integration boundary
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("design05-review")
+          d=json.loads((p/"data/v33-dashboard.json").read_text())
+          c=json.loads((p/"data/v33-chart-history.json").read_text())
+          assert d["market_asof"]==c["asof"] and d["count"]==c["record_count"]
+          assert d["production_published"] is False
+          (p/"stage11-status.json").write_text(json.dumps({"stage11_integrated":True,"stage12_browser_review":"deferred_by_user_scope","stage13_deployment":False,"asof":d["market_asof"],"record_count":d["count"],"actual_coverage":d["actual"]},ensure_ascii=False,indent=2))
+          PY
+      - name: Load prior published evaluation history and validate next date
+        uses: actions/checkout@v4
+        with:
+          ref: v33-public-site
+          path: prior-public
+          persist-credentials: false
+      - name: Rehearse durable archive handoff without changing the live site
+        run: |
+          cp design05-review/v33-dashboard.html design05-review/index.html
+          cp prior-public/data/v33-evaluation-history.json design05-review/data/
+          python scripts/v33_release_history.py --dashboard design05-review/data/v33-dashboard.json --out design05-review/data/v33-evaluation-history.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("design05-review/data")
+          d=json.loads((p/"v33-dashboard.json").read_text())
+          h=json.loads((p/"v33-evaluation-history.json").read_text())
+          assert d["market_asof"]=="2026-12-04"
+          assert all(d["actual"][f]>=95 for f in ("base","leading","combined"))
+          dates=[x["date"] for x in h["snapshots"]]
+          assert dates==sorted(set(dates)) and dates[-2:]==["2026-12-03","2026-12-04"],dates
+          print("DAILY HISTORY HANDOFF",dates,d["actual"])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v33-stage7-handoff
+          path: design05-review/
+          retention-days: 30

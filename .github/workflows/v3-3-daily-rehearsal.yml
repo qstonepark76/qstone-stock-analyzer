@@ -466,7 +466,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a8f8bb52ff9344b5c0a27c699be91c3192118097
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -532,6 +532,8 @@ jobs:
           github-token: ${{ github.token }}
           path: observations
       - name: Apply existing targeted archive recovery (unchanged metric rules)
+        env:
+          QSTONE_CERTIFICATION_RUN_ID: ${{ github.run_id }}
         run: PYTHONPATH=certified-upstream/scripts python -u scripts/v33_targeted_archive_recovery.py
       - name: Refresh public broker reports against the exact current KRX universe
         env:
@@ -591,7 +593,7 @@ jobs:
           count=dashboard["count"]
           assert chart["schema"] == "qstone-v33-design05-chart-history-1"
           assert chart["asof"] == dashboard["market_asof"]
-          assert chart["asof"] >= "2026-12-03", chart["asof"]
+          assert chart["asof"] >= "2026-12-04", chart["asof"]
           assert chart["record_count"] == count
           assert set(chart["records"]) == {r["ticker"] for r in dashboard["records"]}
           for ticker,row in chart["records"].items():
