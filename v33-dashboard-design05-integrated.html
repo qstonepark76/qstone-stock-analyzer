@@ -69,7 +69,7 @@ function engineEntries(rows,sector=false){return rows.map(x=>({r:byTicker.get(x.
 let byTicker=new Map();
 // Preserve only actual loaded evaluation snapshots. Never invent yesterday's ranks.
 const comparisonKey="qstone-v33-design05-real-history-v1";
-let comparison=null,historyStorageOK=true,sessionSnapshots=[];
+let comparison=null,historyStorageOK=true,sessionSnapshots=[],serverSnapshots=[];
 const coreFamilies=["base","leading","combined"];
 function snapshotOf(d){
   const rows={};for(const r of d.records)rows[r.ticker]={scores:Object.fromEntries(Object.entries(r.scores).filter(([k,v])=>valid(v))),sector:r.sector||null};
@@ -80,7 +80,7 @@ function snapshotOf(d){
 function prepareComparison(d){
   comparison=null;historyStorageOK=true;const now=snapshotOf(d);let snapshots=[];
   try{snapshots=JSON.parse(localStorage.getItem(comparisonKey)||"[]");if(!Array.isArray(snapshots))snapshots=[]}catch(e){historyStorageOK=false}
-  snapshots=[...new Map([...snapshots,...sessionSnapshots].map(x=>[x?.date,x])).values()];
+  snapshots=[...new Map([...snapshots,...sessionSnapshots,...serverSnapshots].map(x=>[x?.date,x])).values()];
   snapshots=snapshots.filter(x=>x&&x.model===now.model&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.rows&&x.ranks);
   comparison=snapshots.filter(x=>x.date<now.date).sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
   if(/^\d{4}-\d{2}-\d{2}$/.test(now.date)){
@@ -384,6 +384,6 @@ function load(d){
   $("integratedNotice").textContent="평가 엔진 산출 순위 직접 표시 · 기준일 "+d.market_asof+" · 독립 원천 증빙 "+d.validation.independent+"건 / 정책 인정 "+d.validation.policy_accepted+"건 · 확인된 오류만 비적격 · 미확보 자료는 별도 표시 · 정식 배포 전 검토";
   $("loadState").textContent="평가 엔진 원장 연결";renderPerformance(d.performance);sectorCards();render()
 }
-async function fetchData(){try{const x=await fetch("./data/v33-dashboard.json",{cache:"no-store"});if(!x.ok)throw Error();load(await x.json())}catch(e){$("loadState").textContent=data?"기존 원장 유지":"검증 원장 연결 대기";$("status").textContent="통합 검토 원장 JSON 연결 대기"}}
+async function fetchData(){try{const x=await fetch("./data/v33-dashboard.json",{cache:"no-store"});if(!x.ok)throw Error();const d=await x.json();try{const h=await fetch("./data/v33-evaluation-history.json",{cache:"no-store"});if(h.ok){const p=await h.json();serverSnapshots=Array.isArray(p.snapshots)?p.snapshots:[]}}catch(e){}load(d)}catch(e){$("loadState").textContent=data?"기존 원장 유지":"검증 원장 연결 대기";$("status").textContent="통합 검토 원장 JSON 연결 대기"}}
 for(const [k,label] of Object.entries(tabs)){const b=el("button",label);b.dataset.mode=k;b.onclick=()=>{mode=k;render()};$(["base","leading","combined","sector"].includes(k)?"primaryTabs":"secondaryTabs").append(b)}$("actual").onclick=()=>{policy=false;render()};$("policy").onclick=()=>{policy=true;render()};$("search").oninput=render;$("sector").onchange=render;$("coverageFilter").onchange=render;$("close").onclick=()=>$("drawer").close();$("theme").onclick=()=>{const dark=document.documentElement.dataset.theme==="dark";document.documentElement.dataset.theme=dark?"light":"dark";$("theme").textContent=dark?"☾ 다크 모드":"☀ 라이트 모드";try{localStorage.setItem("qstone-v33-theme-design05",dark?"light":"dark")}catch(e){}};try{if(localStorage.getItem("qstone-v33-theme-design05")==="dark"){document.documentElement.dataset.theme="dark";$("theme").textContent="☀ 라이트 모드"}}catch(e){}$("reload").onclick=fetchData;$("file").onchange=async e=>{try{load(JSON.parse(await e.target.files[0].text()))}catch(err){$("status").textContent=err.message}};render();fetchData();
 </script></body></html>

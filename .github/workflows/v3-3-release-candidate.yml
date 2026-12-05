@@ -1,0 +1,58 @@
+name: Q Stone Park v3.3 release candidate validation
+on:
+  push:
+    branches: [v3-3-release-preparation]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: design05-engine-review
+          run-id: 47467013602
+          github-token: ${{ github.token }}
+          path: release-site
+      - name: Install final approved UI and build first evaluation-history record
+        run: |
+          cp v33-dashboard-design05-integrated.html release-site/index.html
+          python scripts/v33_release_history.py --dashboard release-site/data/v33-dashboard.json --out release-site/data/v33-evaluation-history.json
+          python - <<'PY'
+          import json,re
+          from pathlib import Path
+          p=Path("release-site")
+          d=json.loads((p/"data/v33-dashboard.json").read_text())
+          c=json.loads((p/"data/v33-chart-history.json").read_text())
+          s=json.loads((p/"stage11-status.json").read_text())
+          assert s["stage11_integrated"] and d["count"]==c["record_count"]==289
+          assert d["market_asof"]==c["asof"]==s["asof"]
+          assert all(d["actual"][f]>=95 for f in ("base","leading","combined"))
+          assert all(len(d["top"][f])==15 for f in ("base","leading","combined"))
+          code=re.search(r"<script>([\s\S]*?)</script>",(p/"index.html").read_text()).group(1)
+          Path("release-check.js").write_text(code)
+          print("RELEASE CANDIDATE",d["market_asof"],d["actual"],"preview only")
+          PY
+          node --check release-check.js
+      - name: Browser smoke test without production publication
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          python -m http.server 8765 --directory release-site >/tmp/release-http.log 2>&1 &
+          node - <<'JS'
+          const {chromium}=require('playwright'),assert=require('node:assert/strict');
+          (async()=>{const b=await chromium.launch({headless:true});const p=await b.newPage({viewport:{width:1440,height:1000}});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto('http://127.0.0.1:8765/');await p.waitForFunction(()=>document.getElementById('loadState').textContent==='평가 엔진 원장 연결');assert.equal(await p.locator('#stocks tr[data-stock]').count(),15);assert.equal(await p.locator('#stocks .rank-move').count(),15);assert.equal(await p.locator('#stocks .grade').count(),15);await p.screenshot({path:'release-site/desktop.png'});await p.locator('#search').fill('005930');await p.locator('#stocks tr[data-stock]').first().click();assert.ok(await p.locator('#drawer').isVisible());await p.locator('.history-panel[data-chart-kind="target"] svg').waitFor({timeout:15000});await p.screenshot({path:'release-site/detail.png'});await p.setViewportSize({width:390,height:844});await p.screenshot({path:'release-site/mobile.png'});assert.deepEqual(errors,[]);await b.close();console.log('FINAL UI SMOKE PASS')})().catch(e=>{console.error(e);process.exit(1)})
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-release-candidate
+          path: release-site
+          retention-days: 30
