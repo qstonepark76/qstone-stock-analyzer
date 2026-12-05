@@ -24,7 +24,7 @@ def validate(s):
         items=s["strategies"][k]
         if len(items)!=15 or len({r["ticker"] for r in items})!=15:raise ValueError("exact top15 required")
         for i,r in enumerate(items,1):
-            if r["rank"]!=i or r["coverage_pct"]!=100 or not finite(r["score"]) or not 0<=r["score"]<=100 or not positive(r["signal_close"]):raise ValueError("invalid recommendation")
+            if r["rank"]!=i or not finite(r["coverage_pct"]) or not 0<r["coverage_pct"]<=100 or not finite(r["score"]) or not 0<=r["score"]<=100 or not positive(r["signal_close"]):raise ValueError("invalid recommendation")
         if any(a["score"]<b["score"] for a,b in zip(items,items[1:])):raise ValueError("unsorted recommendations")
     return s
 def archive(s,root):
@@ -78,7 +78,7 @@ def performance(envelopes,panel):
         for label in HORIZONS:
             rs=[r for r in results if r["strategy"]==k and r["horizon"]==label];ok=[r for r in rs if r["status"]=="evaluated"]
             summary[k][label]={"evaluated_cohorts":len(ok),"total_cohorts":len(rs),**{key:mean(r[key] for r in ok) if ok else None for key in ("return_pct","benchmark_pct","excess_pct","win_rate_pct","market_win_rate_pct")}}
-    return {"model_version":VERSION,"status":"evaluated" if any(r["status"]=="evaluated" for r in results) else "no_mature_official_cohorts","snapshot_count":len(envelopes),"summary":summary,"cohorts":results,"note":"Morning publication: first post-publication close to horizon close; same-day evening legacy cohort: signal-date close reference. Price returns only; no trading costs or dividends included, not actual execution. Missing outcomes withheld."}
+    return {"model_version":VERSION,"status":"evaluated" if any(r["status"]=="evaluated" for r in results) else "no_mature_official_cohorts" if envelopes else "no_official_snapshots","snapshot_count":len(envelopes),"summary":summary,"cohorts":results,"note":"Morning publication: first post-publication close to horizon close; same-day evening legacy cohort: signal-date close reference. Price returns only; no trading costs or dividends included, not actual execution. Missing outcomes withheld."}
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--history",type=Path,required=True);p.add_argument("--panel",type=Path);p.add_argument("--out",type=Path)
