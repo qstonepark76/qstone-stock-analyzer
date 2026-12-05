@@ -9,6 +9,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh_market:
+    outputs:
+      new_session: ${{ steps.session.outputs.new_session }}
+      market_asof: ${{ steps.session.outputs.market_asof }}
     runs-on: ubuntu-latest
     timeout-minutes: 85
     steps:
@@ -26,23 +29,46 @@ jobs:
           run-id: 46667454733
           github-token: ${{ github.token }}
           path: frozen
-      - name: Verify new completed session and refresh market sources
+      - name: Load the last published session before expensive collection
+        uses: actions/checkout@v4
+        with:
+          ref: v33-public-site
+          path: prior-public
+          persist-credentials: false
+      - name: Confirm actual new KRX trading session
+        id: session
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
         run: |
           python -u scripts/v33_official_fresh_market.py
           python - <<'PY'
-          import json
+          import json,os
+          from datetime import date
           s=json.load(open("audit-fresh-evaluation/summary.json"))
-          assert s["asof"] >= "2026-12-04", "Latest confirmed KRX session is older than December 4: " + s["asof"]
+          p=json.load(open("prior-public/manifest.json"))
+          current=date.fromisoformat(s["asof"])
+          previous=date.fromisoformat(p["market_asof"])
+          assert current>=previous, "Do not roll back a published market date"
+          new=current>previous
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("new_session="+str(new).lower(),file=f)
+              print("market_asof="+current.isoformat(),file=f)
+          print("DAILY SESSION",current,"prior",previous,"new",new)
           PY
+      - name: Prepare only a newly confirmed market session
+        if: steps.session.outputs.new_session == 'true'
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
           python -u scripts/v33_official_security_master.py
           python -u scripts/v33_official_market_window.py
       - name: Test exact-session KIS chart history serialization
+        if: steps.session.outputs.new_session == 'true'
         run: |
           python -m py_compile scripts/leading_market_inputs.py
           python -m unittest discover -s tests -p test_leading_market_inputs_history.py -v
       - name: Recollect exact-session adjusted prices and investor flows
+        if: steps.session.outputs.new_session == 'true'
         env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
@@ -58,6 +84,7 @@ jobs:
           retention-days: 30
   refresh_forecast:
     needs: refresh_market
+    if: needs.refresh_market.outputs.new_session == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -627,6 +654,31 @@ jobs:
           assert d["market_asof"]==c["asof"] and d["count"]==c["record_count"]
           assert d["production_published"] is False
           (p/"stage11-status.json").write_text(json.dumps({"stage11_integrated":True,"stage12_browser_review":"deferred_by_user_scope","stage13_deployment":False,"asof":d["market_asof"],"record_count":d["count"],"actual_coverage":d["actual"]},ensure_ascii=False,indent=2))
+          PY
+      - name: Restore published evaluation history
+        uses: actions/checkout@v4
+        with:
+          ref: v33-public-site
+          path: prior-public
+          persist-credentials: false
+      - name: Validate the next evaluation archive without publishing
+        run: |
+          cp design05-review/v33-dashboard.html design05-review/index.html
+          cp prior-public/data/v33-evaluation-history.json design05-review/data/
+          python scripts/v33_release_history.py --dashboard design05-review/data/v33-dashboard.json --out design05-review/data/v33-evaluation-history.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("design05-review/data")
+          d=json.loads((p/"v33-dashboard.json").read_text())
+          h=json.loads((p/"v33-evaluation-history.json").read_text())
+          old=json.loads(Path("prior-public/data/v33-evaluation-history.json").read_text())
+          dates=[x["date"] for x in h["snapshots"]]
+          assert dates==sorted(set(dates))
+          assert h["snapshots"][:-1]==old["snapshots"]
+          assert dates[-1]==d["market_asof"]
+          assert all(d["actual"][k]>=95 for k in ("base","leading","combined"))
+          print("DAILY ARCHIVE READY",dates,d["actual"])
           PY
       - uses: actions/upload-artifact@v4
         if: always()
