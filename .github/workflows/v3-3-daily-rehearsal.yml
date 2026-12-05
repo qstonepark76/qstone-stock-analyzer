@@ -26,7 +26,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-integrated
-          run-id: 46667454733
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: frozen
       - name: Load the last published session before expensive collection
@@ -103,19 +103,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: seven-naver-forecast
-          run-id: 46600778249
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: naver
       - uses: actions/download-artifact@v4
         with:
           name: seven-industry-forecast
-          run-id: 46600778249
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: industry
       - uses: actions/download-artifact@v4
         with:
           name: wics-valuation-recovery-evidence
-          run-id: 46372073030
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
       - name: Collect Naver forecasts first and supplement missing fields from KIS
@@ -155,85 +155,85 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: v33-official-fresh-dart
-          run-id: 46780703647
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: dart-resume
       - uses: actions/download-artifact@v4
         with:
           name: v33-official-fresh-market
-          run-id: 46780703647
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: dart-resume-market
       - uses: actions/download-artifact@v4
         with:
           name: v33-official-fresh-integrated-diagnostic
-          run-id: 46780703647
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: prior-integration
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-integrated
-          run-id: 46667454733
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: frozen
       - uses: actions/download-artifact@v4
         with:
           name: leading-industry-margin-recovery-evidence
-          run-id: 46051543687
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: observations
       - uses: actions/download-artifact@v4
         with:
           name: wics-valuation-recovery-evidence
-          run-id: 46372073030
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
       - uses: actions/download-artifact@v4
         with:
           name: v33-financial-expanded-source
-          run-id: 45657812226
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: expanded
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-regulatory
-          run-id: 46667454733
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: regulatory
       - uses: actions/download-artifact@v4
         with:
           name: leading-roadmap-outlook-evidence
-          run-id: 46039339525
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: roadmap
       - uses: actions/download-artifact@v4
         with:
           name: v33-merged-peer-evidence
-          run-id: 45726349207
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: reuse-peers
       - uses: actions/download-artifact@v4
         with:
           name: leading-stage5-margin-evidence
-          run-id: 46034168630
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: prior
       - uses: actions/download-artifact@v4
         with:
           name: seven-report-evidence
-          run-id: 46600778249
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: reports
       - uses: actions/download-artifact@v4
         with:
           name: six-resume-quarterly
-          run-id: 47008377702
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: resume
       - uses: actions/download-artifact@v4
         with:
           name: six-resume-price
-          run-id: 47008377702
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: resume-price
       - name: Check model contract and restore validated raw checkpoints
@@ -283,7 +283,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: leading-direct-fundamental-score-evidence
-          run-id: 46050303475
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: naver-fundamentals
       - name: Recompute existing archived observations and approved alternatives before new collection
@@ -380,19 +380,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: leading-industry-margin-recovery-evidence
-          run-id: 46051543687
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: observations
       - uses: actions/download-artifact@v4
         with:
           name: wics-valuation-recovery-evidence
-          run-id: 46372073030
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-integrated
-          run-id: 46667454733
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: frozen
       - name: Confirm current market snapshot, without replacing evaluated prices
@@ -416,7 +416,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: six-resume-quarterly
-          run-id: 47008377702
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: resume-quarterly
       - name: Record immutable integrated and market artifact provenance
@@ -543,19 +543,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: wics-valuation-recovery-evidence
-          run-id: 46372073030
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-integrated
-          run-id: 46667454733
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: frozen
       - uses: actions/download-artifact@v4
         with:
           name: leading-industry-margin-recovery-evidence
-          run-id: 46051543687
+          run-id: 47534527898
           github-token: ${{ github.token }}
           path: observations
       - name: Apply existing targeted archive recovery (unchanged metric rules)
