@@ -1,0 +1,54 @@
+name: Q Stone Park December 4 gated website update
+on:
+  push:
+    branches: [v3-3-release-preparation]
+    paths: [.github/workflows/v3-3-dec4-website-update.yml]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: v33-site-export
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Wait for successful new-session evaluation and history handoff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 47531561710 --repo "$GITHUB_REPOSITORY" --exit-status --interval 60
+      - uses: actions/download-artifact@v4
+        with:
+          name: v33-stage7-handoff
+          run-id: 47531561710
+          github-token: ${{ github.token }}
+          path: candidate-site
+      - name: Checkout currently published website source branch
+        uses: actions/checkout@v4
+        with:
+          ref: v33-public-site
+          path: prior-public
+      - name: Validate new December 4 publication bundle without changing design or scores
+        run: |
+          python scripts/v33_prepare_daily_export.py --candidate candidate-site --previous prior-public --out /tmp/qstone-next-public --run-id 47531561710
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          m=json.loads(Path("/tmp/qstone-next-public/manifest.json").read_text())
+          assert m["market_asof"]=="2026-12-04"
+          assert m["official_recommendation"] is False
+          PY
+      - name: Advance website data branch only after all internal checks pass
+        run: |
+          cp -a /tmp/qstone-next-public/. prior-public/
+          cd prior-public
+          git config user.name "QStonePark Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add index.html data/ manifest.json
+          git commit -m "Publish certified December 4 evaluation and preserve earlier evaluation history"
+          git push origin HEAD:refs/heads/v33-public-site
+          echo "PUBLIC DATA BRANCH UPDATED; destination Pages synchronization is separately scheduled at 07:00 KST"
