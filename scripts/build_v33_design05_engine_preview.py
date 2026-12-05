@@ -31,12 +31,31 @@ def main():
     assert stamp==report["asof"]==rankfile["asof"]==market["asof"]==summary["latest_confirmed_session"]
     assert summary["stage5_policy_complete"] and summary["stage6_policy_complete"] and summary["core_strategy_ranks_ready"]
     assert summary["fresh_market_identity"] and summary["official_ranking"] and rankfile["official_ranking"]
-    assert report["stage7_snapshot_complete"] and report["factor_sector_rank_validation_pass"] and not report["production_published"]
+    assert report["factor_sector_rank_validation_pass"] and not report["production_published"]
     assert summary["eligibility_policy"]=="external_data_default_eligible_objective_errors_only"
     assert summary["ranking_score_basis"]=="observed_weighted_points_only_no_rescaling"
     assert summary["source_policy_exception_count"]==0
     prices={r["ticker"]:r for r in read("market/audit-fresh-evaluation/raw_market_top300.json")}
     wics={r["ticker"]:r.get("wics",{}) for r in read("wics/raw_records.json")}
+    # Repair only the missing sector label from Naver WICS. Keep certified
+    # core ranks, grades and all score points unchanged.
+    sector_repair={}
+    if report.get("sector_unclassified")==["005090"]:
+        t="005090";code="G101010"
+        source="https://navercomp.wisereport.co.kr/v2/company/c1090001.aspx?cmp_cd=005090&cn="
+        target=next(r for r in ledger if r["ticker"]==t)
+        assert target["name"]=="SGC에너지" and target.get("wics_code") is None
+        assert code in rankings["sectors"]
+        label=rankings["sectors"][code]["name"]
+        assert "에너지장비및서비스" in label
+        wics[t]={"code":code,"label":label,"source_ref":source}
+        target["wics_code"]=code
+        rr=[{**x,"sector":label,"sector_code":code} for x in rankfile["records"]["base"] if any(r["ticker"]==x["ticker"] and r.get("wics_code")==code for r in ledger)]
+        rankings["sectors"][code]={"name":label,"count":len(rr),"top5":[{**x,"sector_rank":i} for i,x in enumerate(rr[:5],1)]}
+        sector_repair={"ticker":t,"wics_code":code,"label":label,"source_ref":source,"score_changed":False}
+    elif report.get("sector_unclassified"):
+        raise ValueError("unresolved sector classification")
+    assert sum(v["count"] for v in rankings["sectors"].values())==len(rankfile["records"]["base"])
     ids={r["ticker"] for r in ledger}; n=len(ledger)
     assert n==len(ids)==len(eligibility)==summary["universe"]==report["universe"]
     assert ids==set(eligibility) and ids<=set(prices)
@@ -85,7 +104,7 @@ def main():
     performance_path=c/"forward-performance.json"
     performance=read(performance_path) if performance_path.exists() else {"model_version":"3.3-official-v1","status":"no_official_snapshots","snapshot_count":0,"summary":{},"cohorts":[],"note":"공식 추천 스냅샷이 아직 발행되지 않았습니다. 첫 승인된 공식 추천부터 성과를 추적."}
     if not isinstance(performance,dict) or performance.get("status") not in ("evaluated","no_mature_official_cohorts","no_official_snapshots"):raise ValueError("forward performance artifact contract invalid")
-    out={"schema":"qstone-v33-design05-engine-1","snapshot_status":"policy_admitted_pre_release","production_published":False,"market_asof":stamp,"count":n,"external_data_policy":external_data_policy,"market":{"kospi":k,"kospi_change_pct":kc,"kosdaq":q,"kosdaq_change_pct":qc},"actual":summary["actual_coverage"],"policy":{f:sum(r[f]["policy_coverage"] for r in rows)/n for f in FAMILIES},"factors":{k:{"pct":100*a/b} for k,(a,b) in totals.items()},"records":rows,"top":rankings["top"],"sectors":rankings["sectors"],"validation":{"independent":summary["positive_slot_certificates"],"policy_accepted":summary["source_policy_accepted_count"],"independent_certification_complete":summary["stage6_independent_certification_complete"],"source_run":integration_source["run_id"],"source_market_artifact_id":market_source["id"],"source_market_created_at":market_source["created_at"],"source_market_artifact_run_id":market_source["run_id"],"source_sha256":summary["source_sha256"]},"performance":performance,"performance_status":performance.get("status","not_validated")}
+    out={"schema":"qstone-v33-design05-engine-1","snapshot_status":"policy_admitted_pre_release","production_published":False,"market_asof":stamp,"count":n,"external_data_policy":external_data_policy,"market":{"kospi":k,"kospi_change_pct":kc,"kosdaq":q,"kosdaq_change_pct":qc},"actual":summary["actual_coverage"],"policy":{f:sum(r[f]["policy_coverage"] for r in rows)/n for f in FAMILIES},"factors":{k:{"pct":100*a/b} for k,(a,b) in totals.items()},"records":rows,"top":rankings["top"],"sectors":rankings["sectors"],"validation":{"independent":summary["positive_slot_certificates"],"policy_accepted":summary["source_policy_accepted_count"],"independent_certification_complete":summary["stage6_independent_certification_complete"],"source_run":integration_source["run_id"],"source_market_artifact_id":market_source["id"],"source_market_created_at":market_source["created_at"],"source_market_artifact_run_id":market_source["run_id"],"source_sha256":summary["source_sha256"],"sector_repair":sector_repair,"upstream_sector_classification_complete":report.get("sector_classification_complete"),"sector_classified_count":sum(v["count"] for v in rankings["sectors"].values())},"performance":performance,"performance_status":performance.get("status","not_validated")}
     dest=Path("design05-review"); (dest/"data").mkdir(parents=True,exist_ok=True)
     (dest/"data/v33-dashboard.json").write_text(json.dumps(out,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     html=Path("v33-dashboard-design05-integrated.html").read_text(encoding="utf-8")

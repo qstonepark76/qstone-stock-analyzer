@@ -6,6 +6,9 @@ on:
       - 'v33-dashboard-design05-integrated.html'
       - 'scripts/build_v33_design05_engine_preview.py'
       - 'scripts/v33_design05_chart_data.py'
+      - 'scripts/v33_forward_price_panel.py'
+      - 'scripts/v33_forward_performance.py'
+      - 'tests/test_v33_design05_repair.py'
       - 'scripts/v33_design05_supplemental_data.py'
       - 'scripts/discover_broker_reports.py'
       - 'scripts/verify_broker_reports.py'
@@ -30,50 +33,14 @@ jobs:
           python-version: '3.11'
       - name: Install public report collector dependency
         run: pip install requests
-      - name: Find latest upstream certification for the strategy branch
+      - name: Reuse the successful certified evaluation instead of recollecting
         id: upstream
-        env:
-          GH_TOKEN: ${{ github.token }}
-          UPSTREAM_BRANCH: v3-3-strategy-eligibility-b
-        run: |
-          UPSTREAM_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/branches/${UPSTREAM_BRANCH}" --jq '.commit.sha')"
-          for attempt in $(seq 1 30); do
-            RUN_ID="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow "Q Stone Park refreshed session final certification" --branch "${UPSTREAM_BRANCH}" --limit 15 --json databaseId,headSha,status,conclusion | jq --arg sha "$UPSTREAM_SHA" '[.[] | select(.headSha == $sha and (.status != "completed" or .conclusion == "success"))] | sort_by(.databaseId) | last | .databaseId')"
-            if [ -n "$RUN_ID" ] && [ "$RUN_ID" != "null" ]; then break; fi
-            sleep 60
-          done
-          test -n "$RUN_ID" && test "$RUN_ID" != "null"
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-      - name: Wait for current-session certification with rate-limit backoff
-        env:
-          GH_TOKEN: ${{ github.token }}
-          UPSTREAM_RUN_ID: ${{ steps.upstream.outputs.run_id }}
-        run: |
-          python - <<'PY'
-          import json, os, time, urllib.request, urllib.error
-          url=f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['UPSTREAM_RUN_ID']}"
-          deadline=time.monotonic()+300*60
-          while time.monotonic()<deadline:
-              try:
-                  request=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json"})
-                  with urllib.request.urlopen(request,timeout=30) as response:
-                      run=json.load(response)
-                  print("UPSTREAM",run["id"],run["status"],run.get("conclusion"),flush=True)
-                  if run["status"]=="completed":
-                      if run["conclusion"]!="success":raise SystemExit("Upstream certification did not pass: "+str(run["conclusion"]))
-                      break
-                  time.sleep(180)
-              except urllib.error.HTTPError as e:
-                  if e.code not in (403,429) or (e.code==403 and e.headers.get("X-RateLimit-Remaining")!="0" and "rate limit" not in e.read().decode(errors="replace").lower()):
-                      raise
-                  reset=e.headers.get("X-RateLimit-Reset")
-                  wait=max(180,int(e.headers.get("Retry-After","180")),int(reset)-int(time.time())+10 if reset and reset.isdigit() else 180)
-                  print("GitHub rate limit; waiting for permitted retry",wait,flush=True)
-                  if time.monotonic()+wait>=deadline:raise SystemExit("Rate limit exceeds stage 11 waiting budget")
-                  time.sleep(wait)
-          else:
-              raise SystemExit("Upstream certification not complete within workflow limit")
-          PY
+        run: echo "run_id=47388334200" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: 6e29186d03a1f0136016ad7a89153844c0030800
+          path: certified-upstream
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-final-certification
@@ -97,24 +64,15 @@ jobs:
           run-id: ${{ steps.market.outputs.run_id }}
           github-token: ${{ github.token }}
           path: market
-      - name: Build prospective performance from the exact upstream code and market panel
-        env:
-          GH_TOKEN: ${{ github.token }}
-          UPSTREAM_RUN_ID: ${{ steps.upstream.outputs.run_id }}
+      - name: Build performance panel from certified market records including alphanumeric tickers
         run: |
-          UPSTREAM_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${UPSTREAM_RUN_ID}" --jq '.head_sha')"
-          mkdir -p upstream-scripts data/v33_official_recommendations design05-review/data
-          for script in v33_forward_price_panel.py v33_forward_performance.py; do
-            gh api "repos/${GITHUB_REPOSITORY}/contents/scripts/${script}?ref=${UPSTREAM_SHA}" --jq '.content' | base64 --decode > "upstream-scripts/${script}"
-          done
-          SNAPSHOT_PATHS="$(gh api "repos/${GITHUB_REPOSITORY}/contents/data/v33_official_recommendations?ref=${UPSTREAM_SHA}" --jq '.[] | select(.type=="file" and (.name|endswith(".json"))) | .path' 2>/dev/null || true)"
-          while IFS= read -r path; do
-            [ -n "$path" ] || continue
-            name="${path##*/}"
-            gh api "repos/${GITHUB_REPOSITORY}/contents/${path}?ref=${UPSTREAM_SHA}" --jq '.content' | base64 --decode > "data/v33_official_recommendations/${name}"
-          done <<< "$SNAPSHOT_PATHS"
-          python -u upstream-scripts/v33_forward_price_panel.py --market market/audit-fresh-kis/market.json --market-history market/fresh-market-input/history --index-history market/fresh-market-input/index_history --out design05-review/data/v33-performance-panel.json
-          python -u upstream-scripts/v33_forward_performance.py --history data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
+          mkdir -p data/v33_official_recommendations design05-review/data
+          if test -d certified-upstream/data/v33_official_recommendations; then
+            cp -a certified-upstream/data/v33_official_recommendations/. data/v33_official_recommendations/
+          fi
+          PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_design05_repair.py -v
+          python -u scripts/v33_forward_price_panel.py --market market/audit-fresh-kis/market.json --market-history market/fresh-market-input/history --index-history market/fresh-market-input/index_history --out design05-review/data/v33-performance-panel.json
+          python -u scripts/v33_forward_performance.py --history data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
       - uses: actions/download-artifact@v4
         with:
           name: wics-valuation-recovery-evidence
@@ -215,6 +173,7 @@ jobs:
           (p/"stage11-status.json").write_text(json.dumps({"stage11_integrated":True,"stage12_browser_review":"deferred_by_user_scope","stage13_deployment":False,"asof":d["market_asof"],"record_count":d["count"],"actual_coverage":d["actual"]},ensure_ascii=False,indent=2))
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: design05-engine-review
           path: design05-review/

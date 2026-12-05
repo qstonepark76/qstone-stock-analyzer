@@ -36,7 +36,7 @@ def build_broker_report_history(reports, stock_names, asof, max_age_days=365):
     asof_day = _day(asof)
     if not asof_day:
         raise ValueError("invalid dashboard asof")
-    stock_names = {str(ticker).zfill(6): name for ticker, name in stock_names.items()}
+    stock_names = {str(ticker).upper().zfill(6): name for ticker, name in stock_names.items()}
     report_rows = reports if isinstance(reports, list) else []
     by_key = {}
     conflicts = set()
@@ -52,8 +52,8 @@ def build_broker_report_history(reports, stock_names, asof, max_age_days=365):
         if not isinstance(row, dict):
             reject("invalid_record")
             continue
-        raw_ticker = str(row.get("ticker") or "").strip()
-        if not re.fullmatch(r"\d{1,6}", raw_ticker):
+        raw_ticker = str(row.get("ticker") or "").strip().upper()
+        if not re.fullmatch(r"(?:[0-9]{1,6}|[0-9A-Z]{6})", raw_ticker):
             reject("invalid_ticker")
             continue
         ticker = raw_ticker.zfill(6)

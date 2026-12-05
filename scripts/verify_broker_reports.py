@@ -67,7 +67,7 @@ def normalize_target(value):
 
 
 def verify_candidate(row, krx_names, asof):
-    ticker = str(row.get("ticker") or "").strip()
+    ticker = str(row.get("ticker") or "").strip().upper()
     company = str(row.get("company") or "").strip()
     broker = str(row.get("broker") or "").strip()
     published = str(row.get("published_at") or "")[:10]
@@ -79,7 +79,7 @@ def verify_candidate(row, krx_names, asof):
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != "stock.naver.com" or not re.fullmatch(r"/research/company/\d+", parsed.path):
         return None, "untrusted_source_url"
-    if not re.fullmatch(r"\d{6}", ticker) or ticker == "000000":
+    if not re.fullmatch(r"[0-9A-Z]{6}", ticker) or ticker == "000000":
         return None, "invalid_ticker"
     if ticker not in krx_names:
         return None, "ticker_company_mismatch"
