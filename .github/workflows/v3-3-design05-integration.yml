@@ -7,6 +7,7 @@ on:
       - 'scripts/build_v33_design05_engine_preview.py'
       - 'scripts/v33_design05_chart_data.py'
       - 'scripts/v33_forward_price_panel.py'
+      - 'scripts/v33_targeted_archive_recovery.py'
       - 'scripts/v33_forward_performance.py'
       - 'tests/test_v33_design05_repair.py'
       - 'scripts/v33_design05_supplemental_data.py'
@@ -32,7 +33,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install public report collector dependency
-        run: pip install requests
+        run: pip install requests beautifulsoup4 pymupdf
       - name: Reuse the successful certified evaluation instead of recollecting
         id: upstream
         run: echo "run_id=47388334200" >> "$GITHUB_OUTPUT"
@@ -79,6 +80,20 @@ jobs:
           run-id: 46372073030
           github-token: ${{ github.token }}
           path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
+      - name: Recover remaining approved archived base gaps and recalculate rankings
+        run: PYTHONPATH=certified-upstream/scripts python -u scripts/v33_targeted_archive_recovery.py
       - name: Refresh public broker reports against the exact current KRX universe
         env:
           REPORT_DISCOVERY_PAGES: '30'
