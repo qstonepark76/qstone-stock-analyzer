@@ -38,7 +38,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RUN="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "Q Stone Park v3.3 daily operating rehearsal" --limit 50 --json databaseId,status,conclusion | jq -r '[.[] | select(.status=="completed" and .conclusion=="success")] | sort_by(.databaseId) | last | .databaseId // empty')" 
+          RUN=""
+          for CANDIDATE in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow "Q Stone Park v3.3 daily operating rehearsal" --limit 50 --json databaseId,status,conclusion | jq -r '[.[] | select(.status=="completed" and .conclusion=="success")] | sort_by(.databaseId) | reverse | .[].databaseId'); do
+            GATE="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired==false and .name=="v33-daily-operating-gate")] | length')"
+            if [ "$GATE" = 1 ]; then RUN="$CANDIDATE"; break; fi
+          done
           if [ -z "$RUN" ]; then RUN=47651375896; fi
           N="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired==false and (.name=="stage7-refreshed-market-input" or .name=="stage7-refreshed-integrated-evidence" or .name=="stage7-refreshed-four" or .name=="stage7-refreshed-base" or .name=="stage7-refreshed-forecast-input"))] | length')"
           test "$N" = 5
@@ -670,6 +674,7 @@ jobs:
           retention-days: 30
   preview:
     needs: certify
+    if: ${{ always() && !cancelled() && needs.certify.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -863,9 +868,29 @@ jobs:
           path: design05-review/
           retention-days: 30
   operating_gate:
-    needs: [certify, preview]
+    needs: [select_snapshot, repair_snapshot, refresh_market, refresh_forecast, refreshed_integrated_audit, certify, preview]
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Reject incomplete or skipped required jobs
+        env:
+          SELECT_RESULT: ${{ needs.select_snapshot.result }}
+          REPAIR_RESULT: ${{ needs.repair_snapshot.result }}
+          MARKET_RESULT: ${{ needs.refresh_market.result }}
+          FORECAST_RESULT: ${{ needs.refresh_forecast.result }}
+          INTEGRATED_RESULT: ${{ needs.refreshed_integrated_audit.result }}
+          CERT_RESULT: ${{ needs.certify.result }}
+          PREVIEW_RESULT: ${{ needs.preview.result }}
+        run: |
+          set -euo pipefail
+          test "$SELECT_RESULT" = success
+          if [ "$REPAIR_RESULT" != success ]; then
+            test "$MARKET_RESULT" = success
+            test "$FORECAST_RESULT" = success
+            test "$INTEGRATED_RESULT" = success
+          fi
+          test "$CERT_RESULT" = success
+          test "$PREVIEW_RESULT" = success
       - uses: actions/download-artifact@v4
         with:
           name: design05-engine-review
