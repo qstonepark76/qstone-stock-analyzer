@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [v3-3-final-eligibility-certification]
     paths:
+      - 'scripts/v33_market_snapshot_repair.py'
+      - 'scripts/v33_unified_priority_four.py'
+      - 'scripts/v33_official_fresh_market.py'
+      - 'tests/test_v33_market_snapshot_repair.py'
       - 'scripts/v33_stage7_strategy_ranks.py'
       - 'scripts/v33_preferred_sources.py'
       - 'scripts/v33_archive_reuse.py'
@@ -29,7 +33,184 @@ concurrency:
   group: v33-kis-readonly-token
   cancel-in-progress: false
 jobs:
+  select_snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      reuse: ${{ steps.choose.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-market-input
+          run-id: 47530279592
+          github-token: ${{ github.token }}
+          path: archive-market
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Confirm latest KOSPI session and select exact snapshot reuse
+        id: choose
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          QSTONE_MIN_SESSION: '2026-12-04'
+        run: |
+          python -u scripts/v33_official_fresh_market.py
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          def read(p):return json.loads(Path(p).read_text())
+          old=read("archive-market/audit-fresh-evaluation/summary.json")
+          new=read("audit-fresh-evaluation/summary.json")
+          assert new.get("asof") and new["asof"]>=old["asof"], "latest KOSPI session not confirmed; no stale fallback"
+          def exact(p):
+              return {r["ticker"]:(r["name"],r["market_cap"],r.get("close")) for r in read(p)}
+          same=new["asof"]==old["asof"] and exact("archive-market/audit-fresh-evaluation/raw_market_top300.json")==exact("audit-fresh-evaluation/raw_market_top300.json")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("reuse="+str(same).lower()+"\n")
+          print("EXACT SNAPSHOT REUSE",same,new["asof"])
+          PY
+  repair_snapshot:
+    needs: select_snapshot
+    if: needs.select_snapshot.outputs.reuse == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pymupdf
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-market-input
+          run-id: 47530279592
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-forecast-input
+          run-id: 47530279592
+          github-token: ${{ github.token }}
+          path: audit-unified-sources
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-four
+          run-id: 47530279592
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-base
+          run-id: 47530279592
+          github-token: ${{ github.token }}
+          path: audit-unified-base-recovery
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage7-refreshed-integrated-evidence
+          run-id: 47530279592
+          github-token: ${{ github.token }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: wics
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Verify exact archived input and recover only missing market slots
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          QSTONE_MARKET_ONLY: '1'
+        run: |
+          python -m py_compile scripts/v33_unified_priority_four.py scripts/v33_market_snapshot_repair.py
+          PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_market_snapshot_repair.py' -v
+          cp -r audit-unified-engine prior-b
+          python -u scripts/v33_unified_priority_four.py
+          python -u scripts/v33_market_snapshot_repair.py
+      - name: Reconfirm latest session and replay full audit
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          QSTONE_MIN_SESSION: '2026-12-04'
+        run: |
+          mkdir -p latest-confirmation
+          cp -r frozen latest-confirmation/
+          (cd latest-confirmation && python -u ../scripts/v33_official_fresh_market.py)
+          python - <<'PY'
+          import json
+          def read(p):return json.load(open(p))
+          a=read("audit-fresh-evaluation/summary.json")
+          b=read("latest-confirmation/audit-fresh-evaluation/summary.json")
+          assert a["asof"]==b["asof"], (a["asof"],b["asof"])
+          def exact(p):return {r["ticker"]:(r["name"],r["market_cap"],r.get("close")) for r in read(p)}
+          assert exact("audit-fresh-evaluation/raw_market_top300.json")==exact("latest-confirmation/audit-fresh-evaluation/raw_market_top300.json")
+          PY
+          python -u scripts/v33_latest_integrated_gate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-market-input
+          path: |
+            audit-fresh-evaluation/
+            fresh-market-input/
+            audit-fresh-kis/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-forecast-input
+          path: |
+            audit-unified-sources/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-four
+          path: |
+            audit-unified-four/
+            audit-unified-engine/
+            audit-fresh-dart/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-base
+          path: |
+            audit-unified-base-recovery/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-refreshed-integrated-evidence
+          path: |
+            audit-latest-gate/
+            audit-unified-six/
+            latest-confirmation/audit-fresh-evaluation/summary.json
+            audit-unified-sources/
+            audit-unified-engine/
+            audit-fresh-dart/
+          retention-days: 30
+
   refresh_market:
+    needs: select_snapshot
+    if: needs.select_snapshot.outputs.reuse == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 85
     steps:
@@ -49,6 +230,7 @@ jobs:
       - name: Verify new completed session and refresh market sources
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          QSTONE_MIN_SESSION: '2026-12-04'
         run: |
           python -u scripts/v33_official_fresh_market.py
           python - <<'PY'
@@ -293,9 +475,12 @@ jobs:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
         run: python -u scripts/v33_unified_six_recovery.py
+      - name: Recover missing base trading value and leading market indicators from same-session evidence
+        run: python -u scripts/v33_market_snapshot_repair.py
       - name: Check newest confirmed market session separately from score ledger
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          QSTONE_MIN_SESSION: '2026-12-04'
         run: |
           mkdir -p latest-confirmation
           cp -r frozen latest-confirmation/

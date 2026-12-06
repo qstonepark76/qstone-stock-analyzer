@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [v3-3-final-eligibility-certification]
     paths:
+      - 'scripts/v33_market_snapshot_repair.py'
+      - 'scripts/v33_unified_priority_four.py'
+      - 'scripts/v33_official_fresh_market.py'
+      - 'tests/test_v33_market_snapshot_repair.py'
       - 'scripts/v33_final_eligibility_certification.py'
       - 'scripts/v33_official_fresh_dart.py'
       - 'tests/test_v33_official_fresh_dart.py'
@@ -16,7 +20,7 @@ permissions:
 jobs:
   certify:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,6 +96,7 @@ jobs:
       - name: Confirm current market snapshot, without replacing evaluated prices
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          QSTONE_MIN_SESSION: '2026-12-04'
         run: |
           mkdir -p latest-confirmation
           cp -r frozen latest-confirmation/

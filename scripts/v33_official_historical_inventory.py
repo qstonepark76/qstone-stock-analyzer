@@ -23,7 +23,7 @@ def securities(raw,d,market):
         c=num(r,"MKTCAP","mkcap","market_cap");p=num(r,"TDD_CLSPRC","tddClsprc","close")
         if not re.fullmatch(r"[0-9A-Z]{6}",t) or not n or not finite(c) or c<=0:continue
         if t in out:raise ValueError("duplicate exchange security")
-        out[t]={"ticker":t,"name":n,"market":market,"market_cap":c,"close":p if finite(p) and p>0 else None,"market_segment":txt(r,"MKT_NM"),"security_type":txt(r,"SECUGRP_NM","ISU_KIND_NM","STOCK_KIND")}
+        out[t]={"ticker":t,"name":n,"market":market,"market_cap":c,"close":p if finite(p) and p>0 else None,"trading_value":num(r,"ACC_TRDVAL","accTrdVal","trading_value"),"market_segment":txt(r,"MKT_NM"),"security_type":txt(r,"SECUGRP_NM","ISU_KIND_NM","STOCK_KIND")}
     return out
 def main():
     OUT.mkdir(exist_ok=True);u=OUT/"universe";u.mkdir(exist_ok=True);s=requests.Session();counts=Counter();stop=set();cache={}
