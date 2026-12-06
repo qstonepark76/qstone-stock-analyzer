@@ -16,7 +16,184 @@ concurrency:
   group: v33-kis-readonly-token
   cancel-in-progress: false
 jobs:
+  archive_inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Locate unexpired rolling approved-source archive
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RUN=""
+          for CANDIDATE in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow "Q Stone Park v3.3 daily operating rehearsal" --limit 100 --json databaseId,status | jq -r '[.[] | select(.status=="completed")] | sort_by(.databaseId) | reverse | .[].databaseId'); do
+            N="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired==false and .name=="v33-approved-source-archive")] | length')"
+            if [ "$N" = 1 ]; then RUN="$CANDIDATE"; break; fi
+          done
+          echo "run_id=$RUN" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id != ''
+        with:
+          name: v33-approved-source-archive
+          run-id: ${{ steps.prior.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: approved-source-archive
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: final-eight-integrated
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46667454733-final-eight-integrated
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: wics-valuation-recovery-evidence
+          run-id: 46372073030
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46372073030-wics-valuation-recovery-evidence
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46051543687-leading-industry-margin-recovery-evidence
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: seven-naver-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46600778249-seven-naver-forecast
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: seven-industry-forecast
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46600778249-seven-industry-forecast
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: v33-official-fresh-dart
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46780703647-v33-official-fresh-dart
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: v33-official-fresh-market
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46780703647-v33-official-fresh-market
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: v33-official-fresh-integrated-diagnostic
+          run-id: 46780703647
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46780703647-v33-official-fresh-integrated-diagnostic
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: v33-financial-expanded-source
+          run-id: 45657812226
+          github-token: ${{ github.token }}
+          path: approved-source-archive/45657812226-v33-financial-expanded-source
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: final-eight-regulatory
+          run-id: 46667454733
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46667454733-final-eight-regulatory
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: leading-roadmap-outlook-evidence
+          run-id: 46039339525
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46039339525-leading-roadmap-outlook-evidence
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: v33-merged-peer-evidence
+          run-id: 45726349207
+          github-token: ${{ github.token }}
+          path: approved-source-archive/45726349207-v33-merged-peer-evidence
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: leading-stage5-margin-evidence
+          run-id: 46034168630
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46034168630-leading-stage5-margin-evidence
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: seven-report-evidence
+          run-id: 46600778249
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46600778249-seven-report-evidence
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: six-resume-quarterly
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: approved-source-archive/47008377702-six-resume-quarterly
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: six-resume-price
+          run-id: 47008377702
+          github-token: ${{ github.token }}
+          path: approved-source-archive/47008377702-six-resume-price
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run_id == ''
+        with:
+          name: leading-direct-fundamental-score-evidence
+          run-id: 46050303475
+          github-token: ${{ github.token }}
+          path: approved-source-archive/46050303475-leading-direct-fundamental-score-evidence
+      - name: Verify all 17 source archives, create or check SHA-256 manifest
+        env:
+          PRIOR_RUN: ${{ steps.prior.outputs.run_id }}
+        run: |
+          python - <<'PY'
+          import json,hashlib,os
+          from pathlib import Path
+          root=Path("approved-source-archive")
+          expected=["45657812226-v33-financial-expanded-source","45726349207-v33-merged-peer-evidence","46034168630-leading-stage5-margin-evidence","46039339525-leading-roadmap-outlook-evidence","46050303475-leading-direct-fundamental-score-evidence","46051543687-leading-industry-margin-recovery-evidence","46372073030-wics-valuation-recovery-evidence","46600778249-seven-industry-forecast","46600778249-seven-naver-forecast","46600778249-seven-report-evidence","46667454733-final-eight-integrated","46667454733-final-eight-regulatory","46780703647-v33-official-fresh-dart","46780703647-v33-official-fresh-integrated-diagnostic","46780703647-v33-official-fresh-market","47008377702-six-resume-price","47008377702-six-resume-quarterly"]
+          manifest=root/"manifest.json"
+          assert sorted(x.name for x in root.iterdir() if x.is_dir())==expected
+          hashes={}
+          for name in expected:
+              files=sorted((root/name).rglob("*"))
+              assert not any(x.is_symlink() for x in files)
+              actual=[x for x in files if x.is_file()]
+              assert actual, name
+              for x in actual:
+                  hashes[x.relative_to(root).as_posix()]=hashlib.sha256(x.read_bytes()).hexdigest()
+          payload={"schema":"qstone-approved-source-archive-v1","sources":expected,"files":hashes}
+          if os.environ["PRIOR_RUN"]:
+              assert json.loads(manifest.read_text())==payload, "archived raw data hash mismatch"
+          else:
+              assert not manifest.exists()
+              manifest.write_text(json.dumps(payload,ensure_ascii=False,sort_keys=True))
+          print("APPROVED SOURCE ARCHIVE VERIFIED",json.dumps({"sources":len(expected),"files":len(hashes),"bytes":sum((root/k).stat().st_size for k in hashes),"reused_run":os.environ["PRIOR_RUN"] or None},ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-approved-source-archive
+          path: approved-source-archive/
+          retention-days: 90
+          if-no-files-found: error
+          include-hidden-files: true
   select_snapshot:
+    needs: archive_inputs
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -56,10 +233,25 @@ jobs:
           path: archive-market
       - uses: actions/download-artifact@v4
         with:
-          name: final-eight-integrated
-          run-id: 46667454733
-          github-token: ${{ github.token }}
-          path: frozen
+          name: v33-approved-source-archive
+          path: approved-source-archive
+      - name: Verify archived source integrity before reuse
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          root=Path("approved-source-archive")
+          m=json.loads((root/"manifest.json").read_text())
+          assert m["schema"]=="qstone-approved-source-archive-v1" and len(m["sources"])==17
+          files={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p!=root/"manifest.json"}
+          assert files==set(m["files"])
+          for name,digest in m["files"].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          PY
+      - name: Restore approved source final-eight-integrated (46667454733)
+        run: |
+          mkdir -p 'frozen'
+          cp -a 'approved-source-archive/46667454733-final-eight-integrated/.' 'frozen/'
       - name: Confirm latest KOSPI session and select exact snapshot reuse
         id: choose
         env:
@@ -126,22 +318,33 @@ jobs:
           path: .
       - uses: actions/download-artifact@v4
         with:
-          name: wics-valuation-recovery-evidence
-          run-id: 46372073030
-          github-token: ${{ github.token }}
-          path: wics
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-integrated
-          run-id: 46667454733
-          github-token: ${{ github.token }}
-          path: frozen
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-industry-margin-recovery-evidence
-          run-id: 46051543687
-          github-token: ${{ github.token }}
-          path: observations
+          name: v33-approved-source-archive
+          path: approved-source-archive
+      - name: Verify archived source integrity before reuse
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          root=Path("approved-source-archive")
+          m=json.loads((root/"manifest.json").read_text())
+          assert m["schema"]=="qstone-approved-source-archive-v1" and len(m["sources"])==17
+          files={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p!=root/"manifest.json"}
+          assert files==set(m["files"])
+          for name,digest in m["files"].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          PY
+      - name: Restore approved source wics-valuation-recovery-evidence (46372073030)
+        run: |
+          mkdir -p 'wics'
+          cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+      - name: Restore approved source final-eight-integrated (46667454733)
+        run: |
+          mkdir -p 'frozen'
+          cp -a 'approved-source-archive/46667454733-final-eight-integrated/.' 'frozen/'
+      - name: Restore approved source leading-industry-margin-recovery-evidence (46051543687)
+        run: |
+          mkdir -p 'observations'
+          cp -a 'approved-source-archive/46051543687-leading-industry-margin-recovery-evidence/.' 'observations/'
       - name: Verify exact archived input and recover only missing market slots
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
@@ -181,14 +384,14 @@ jobs:
             audit-fresh-evaluation/
             fresh-market-input/
             audit-fresh-kis/
-          retention-days: 30
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: stage7-refreshed-forecast-input
           path: |
             audit-unified-sources/
-          retention-days: 30
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -197,14 +400,14 @@ jobs:
             audit-unified-four/
             audit-unified-engine/
             audit-fresh-dart/
-          retention-days: 30
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: stage7-refreshed-base
           path: |
             audit-unified-base-recovery/
-          retention-days: 30
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -216,7 +419,7 @@ jobs:
             audit-unified-sources/
             audit-unified-engine/
             audit-fresh-dart/
-          retention-days: 30
+          retention-days: 90
 
   refresh_market:
     needs: select_snapshot
@@ -234,10 +437,25 @@ jobs:
       - run: pip install requests beautifulsoup4
       - uses: actions/download-artifact@v4
         with:
-          name: final-eight-integrated
-          run-id: 46667454733
-          github-token: ${{ github.token }}
-          path: frozen
+          name: v33-approved-source-archive
+          path: approved-source-archive
+      - name: Verify archived source integrity before reuse
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          root=Path("approved-source-archive")
+          m=json.loads((root/"manifest.json").read_text())
+          assert m["schema"]=="qstone-approved-source-archive-v1" and len(m["sources"])==17
+          files={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p!=root/"manifest.json"}
+          assert files==set(m["files"])
+          for name,digest in m["files"].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          PY
+      - name: Restore approved source final-eight-integrated (46667454733)
+        run: |
+          mkdir -p 'frozen'
+          cp -a 'approved-source-archive/46667454733-final-eight-integrated/.' 'frozen/'
       - name: Verify new completed session and refresh market sources
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
@@ -268,7 +486,7 @@ jobs:
             audit-fresh-evaluation/
             fresh-market-input/
             audit-fresh-kis/
-          retention-days: 30
+          retention-days: 90
   refresh_forecast:
     needs: refresh_market
     runs-on: ubuntu-latest
@@ -288,22 +506,33 @@ jobs:
           path: .
       - uses: actions/download-artifact@v4
         with:
-          name: seven-naver-forecast
-          run-id: 46600778249
-          github-token: ${{ github.token }}
-          path: naver
-      - uses: actions/download-artifact@v4
-        with:
-          name: seven-industry-forecast
-          run-id: 46600778249
-          github-token: ${{ github.token }}
-          path: industry
-      - uses: actions/download-artifact@v4
-        with:
-          name: wics-valuation-recovery-evidence
-          run-id: 46372073030
-          github-token: ${{ github.token }}
-          path: wics
+          name: v33-approved-source-archive
+          path: approved-source-archive
+      - name: Verify archived source integrity before reuse
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          root=Path("approved-source-archive")
+          m=json.loads((root/"manifest.json").read_text())
+          assert m["schema"]=="qstone-approved-source-archive-v1" and len(m["sources"])==17
+          files={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p!=root/"manifest.json"}
+          assert files==set(m["files"])
+          for name,digest in m["files"].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          PY
+      - name: Restore approved source seven-naver-forecast (46600778249)
+        run: |
+          mkdir -p 'naver'
+          cp -a 'approved-source-archive/46600778249-seven-naver-forecast/.' 'naver/'
+      - name: Restore approved source seven-industry-forecast (46600778249)
+        run: |
+          mkdir -p 'industry'
+          cp -a 'approved-source-archive/46600778249-seven-industry-forecast/.' 'industry/'
+      - name: Restore approved source wics-valuation-recovery-evidence (46372073030)
+        run: |
+          mkdir -p 'wics'
+          cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
       - name: Collect Naver forecasts first and supplement missing fields from KIS
         env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
@@ -316,7 +545,7 @@ jobs:
         with:
           name: stage7-refreshed-forecast-input
           path: audit-unified-sources/
-          retention-days: 30
+          retention-days: 90
   refreshed_integrated_audit:
     needs: [refresh_market, refresh_forecast]
     runs-on: ubuntu-latest
@@ -340,88 +569,77 @@ jobs:
           path: audit-unified-sources
       - uses: actions/download-artifact@v4
         with:
-          name: v33-official-fresh-dart
-          run-id: 46780703647
-          github-token: ${{ github.token }}
-          path: dart-resume
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-official-fresh-market
-          run-id: 46780703647
-          github-token: ${{ github.token }}
-          path: dart-resume-market
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-official-fresh-integrated-diagnostic
-          run-id: 46780703647
-          github-token: ${{ github.token }}
-          path: prior-integration
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-integrated
-          run-id: 46667454733
-          github-token: ${{ github.token }}
-          path: frozen
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-industry-margin-recovery-evidence
-          run-id: 46051543687
-          github-token: ${{ github.token }}
-          path: observations
-      - uses: actions/download-artifact@v4
-        with:
-          name: wics-valuation-recovery-evidence
-          run-id: 46372073030
-          github-token: ${{ github.token }}
-          path: wics
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-financial-expanded-source
-          run-id: 45657812226
-          github-token: ${{ github.token }}
-          path: expanded
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-regulatory
-          run-id: 46667454733
-          github-token: ${{ github.token }}
-          path: regulatory
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-roadmap-outlook-evidence
-          run-id: 46039339525
-          github-token: ${{ github.token }}
-          path: roadmap
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-merged-peer-evidence
-          run-id: 45726349207
-          github-token: ${{ github.token }}
-          path: reuse-peers
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-stage5-margin-evidence
-          run-id: 46034168630
-          github-token: ${{ github.token }}
-          path: prior
-      - uses: actions/download-artifact@v4
-        with:
-          name: seven-report-evidence
-          run-id: 46600778249
-          github-token: ${{ github.token }}
-          path: reports
-      - uses: actions/download-artifact@v4
-        with:
-          name: six-resume-quarterly
-          run-id: 47008377702
-          github-token: ${{ github.token }}
-          path: resume
-      - uses: actions/download-artifact@v4
-        with:
-          name: six-resume-price
-          run-id: 47008377702
-          github-token: ${{ github.token }}
-          path: resume-price
+          name: v33-approved-source-archive
+          path: approved-source-archive
+      - name: Verify archived source integrity before reuse
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          root=Path("approved-source-archive")
+          m=json.loads((root/"manifest.json").read_text())
+          assert m["schema"]=="qstone-approved-source-archive-v1" and len(m["sources"])==17
+          files={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p!=root/"manifest.json"}
+          assert files==set(m["files"])
+          for name,digest in m["files"].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          PY
+      - name: Restore approved source v33-official-fresh-dart (46780703647)
+        run: |
+          mkdir -p 'dart-resume'
+          cp -a 'approved-source-archive/46780703647-v33-official-fresh-dart/.' 'dart-resume/'
+      - name: Restore approved source v33-official-fresh-market (46780703647)
+        run: |
+          mkdir -p 'dart-resume-market'
+          cp -a 'approved-source-archive/46780703647-v33-official-fresh-market/.' 'dart-resume-market/'
+      - name: Restore approved source v33-official-fresh-integrated-diagnostic (46780703647)
+        run: |
+          mkdir -p 'prior-integration'
+          cp -a 'approved-source-archive/46780703647-v33-official-fresh-integrated-diagnostic/.' 'prior-integration/'
+      - name: Restore approved source final-eight-integrated (46667454733)
+        run: |
+          mkdir -p 'frozen'
+          cp -a 'approved-source-archive/46667454733-final-eight-integrated/.' 'frozen/'
+      - name: Restore approved source leading-industry-margin-recovery-evidence (46051543687)
+        run: |
+          mkdir -p 'observations'
+          cp -a 'approved-source-archive/46051543687-leading-industry-margin-recovery-evidence/.' 'observations/'
+      - name: Restore approved source wics-valuation-recovery-evidence (46372073030)
+        run: |
+          mkdir -p 'wics'
+          cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+      - name: Restore approved source v33-financial-expanded-source (45657812226)
+        run: |
+          mkdir -p 'expanded'
+          cp -a 'approved-source-archive/45657812226-v33-financial-expanded-source/.' 'expanded/'
+      - name: Restore approved source final-eight-regulatory (46667454733)
+        run: |
+          mkdir -p 'regulatory'
+          cp -a 'approved-source-archive/46667454733-final-eight-regulatory/.' 'regulatory/'
+      - name: Restore approved source leading-roadmap-outlook-evidence (46039339525)
+        run: |
+          mkdir -p 'roadmap'
+          cp -a 'approved-source-archive/46039339525-leading-roadmap-outlook-evidence/.' 'roadmap/'
+      - name: Restore approved source v33-merged-peer-evidence (45726349207)
+        run: |
+          mkdir -p 'reuse-peers'
+          cp -a 'approved-source-archive/45726349207-v33-merged-peer-evidence/.' 'reuse-peers/'
+      - name: Restore approved source leading-stage5-margin-evidence (46034168630)
+        run: |
+          mkdir -p 'prior'
+          cp -a 'approved-source-archive/46034168630-leading-stage5-margin-evidence/.' 'prior/'
+      - name: Restore approved source seven-report-evidence (46600778249)
+        run: |
+          mkdir -p 'reports'
+          cp -a 'approved-source-archive/46600778249-seven-report-evidence/.' 'reports/'
+      - name: Restore approved source six-resume-quarterly (47008377702)
+        run: |
+          mkdir -p 'resume'
+          cp -a 'approved-source-archive/47008377702-six-resume-quarterly/.' 'resume/'
+      - name: Restore approved source six-resume-price (47008377702)
+        run: |
+          mkdir -p 'resume-price'
+          cp -a 'approved-source-archive/47008377702-six-resume-price/.' 'resume-price/'
       - name: Check model contract and restore validated raw checkpoints
         run: |
           python -m py_compile scripts/v33_latest_*.py scripts/v33_unified_*.py scripts/v33_official_fresh_dart.py
@@ -454,7 +672,7 @@ jobs:
             audit-unified-four/
             audit-unified-engine/
             audit-fresh-dart/
-          retention-days: 30
+          retention-days: 90
       - name: Recover remaining base score gaps under the original hierarchy
         env:
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
@@ -465,13 +683,11 @@ jobs:
         with:
           name: stage7-refreshed-base
           path: audit-unified-base-recovery/
-          retention-days: 30
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-direct-fundamental-score-evidence
-          run-id: 46050303475
-          github-token: ${{ github.token }}
-          path: naver-fundamentals
+          retention-days: 90
+      - name: Restore approved source leading-direct-fundamental-score-evidence (46050303475)
+        run: |
+          mkdir -p 'naver-fundamentals'
+          cp -a 'approved-source-archive/46050303475-leading-direct-fundamental-score-evidence/.' 'naver-fundamentals/'
       - name: Recompute existing archived observations and approved alternatives before new collection
         run: |
           PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_archive_reuse.py -v
@@ -480,7 +696,7 @@ jobs:
         with:
           name: stage7-archive-reuse
           path: base/archive_reuse.json
-          retention-days: 30
+          retention-days: 90
       - name: Apply approved six recovery lanes and recalculate full scores
         env:
           QSTONE_SIX_LANE: all
@@ -521,7 +737,7 @@ jobs:
             audit-unified-sources/
             audit-unified-engine/
             audit-fresh-dart/
-          retention-days: 30
+          retention-days: 90
   certify:
     needs: [select_snapshot, repair_snapshot, refreshed_integrated_audit]
     if: ${{ always() && needs.select_snapshot.result == 'success' && (needs.repair_snapshot.result == 'success' || needs.refreshed_integrated_audit.result == 'success') }}
@@ -566,22 +782,33 @@ jobs:
           path: market
       - uses: actions/download-artifact@v4
         with:
-          name: leading-industry-margin-recovery-evidence
-          run-id: 46051543687
-          github-token: ${{ github.token }}
-          path: observations
-      - uses: actions/download-artifact@v4
-        with:
-          name: wics-valuation-recovery-evidence
-          run-id: 46372073030
-          github-token: ${{ github.token }}
-          path: wics
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-integrated
-          run-id: 46667454733
-          github-token: ${{ github.token }}
-          path: frozen
+          name: v33-approved-source-archive
+          path: approved-source-archive
+      - name: Verify archived source integrity before reuse
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          root=Path("approved-source-archive")
+          m=json.loads((root/"manifest.json").read_text())
+          assert m["schema"]=="qstone-approved-source-archive-v1" and len(m["sources"])==17
+          files={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p!=root/"manifest.json"}
+          assert files==set(m["files"])
+          for name,digest in m["files"].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          PY
+      - name: Restore approved source leading-industry-margin-recovery-evidence (46051543687)
+        run: |
+          mkdir -p 'observations'
+          cp -a 'approved-source-archive/46051543687-leading-industry-margin-recovery-evidence/.' 'observations/'
+      - name: Restore approved source wics-valuation-recovery-evidence (46372073030)
+        run: |
+          mkdir -p 'wics'
+          cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+      - name: Restore approved source final-eight-integrated (46667454733)
+        run: |
+          mkdir -p 'frozen'
+          cp -a 'approved-source-archive/46667454733-final-eight-integrated/.' 'frozen/'
       - name: Confirm current market snapshot, without replacing evaluated prices
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
@@ -600,12 +827,10 @@ jobs:
           PY
       - name: Certify objective data errors, issuer identity and current-session market only
         run: python -u scripts/v33_final_eligibility_certification.py
-      - uses: actions/download-artifact@v4
-        with:
-          name: six-resume-quarterly
-          run-id: 47008377702
-          github-token: ${{ github.token }}
-          path: resume-quarterly
+      - name: Restore approved source six-resume-quarterly (47008377702)
+        run: |
+          mkdir -p 'resume-quarterly'
+          cp -a 'approved-source-archive/47008377702-six-resume-quarterly/.' 'resume-quarterly/'
       - name: Record immutable integrated and market artifact provenance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -671,7 +896,7 @@ jobs:
             audit-stage7-strategies/
             artifact-metadata.json
             latest-confirmation/audit-fresh-evaluation/summary.json
-          retention-days: 30
+          retention-days: 90
   preview:
     needs: certify
     if: ${{ always() && !cancelled() && needs.certify.result == 'success' }}
@@ -728,22 +953,33 @@ jobs:
           python -u scripts/v33_forward_performance.py --history data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
       - uses: actions/download-artifact@v4
         with:
-          name: wics-valuation-recovery-evidence
-          run-id: 46372073030
-          github-token: ${{ github.token }}
-          path: wics
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-integrated
-          run-id: 46667454733
-          github-token: ${{ github.token }}
-          path: frozen
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-industry-margin-recovery-evidence
-          run-id: 46051543687
-          github-token: ${{ github.token }}
-          path: observations
+          name: v33-approved-source-archive
+          path: approved-source-archive
+      - name: Verify archived source integrity before reuse
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          root=Path("approved-source-archive")
+          m=json.loads((root/"manifest.json").read_text())
+          assert m["schema"]=="qstone-approved-source-archive-v1" and len(m["sources"])==17
+          files={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p!=root/"manifest.json"}
+          assert files==set(m["files"])
+          for name,digest in m["files"].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest()==digest,name
+          PY
+      - name: Restore approved source wics-valuation-recovery-evidence (46372073030)
+        run: |
+          mkdir -p 'wics'
+          cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+      - name: Restore approved source final-eight-integrated (46667454733)
+        run: |
+          mkdir -p 'frozen'
+          cp -a 'approved-source-archive/46667454733-final-eight-integrated/.' 'frozen/'
+      - name: Restore approved source leading-industry-margin-recovery-evidence (46051543687)
+        run: |
+          mkdir -p 'observations'
+          cp -a 'approved-source-archive/46051543687-leading-industry-margin-recovery-evidence/.' 'observations/'
       - name: Verify final upstream certification without recalculation
         run: |
           python - <<'PY'
@@ -866,14 +1102,15 @@ jobs:
         with:
           name: design05-engine-review
           path: design05-review/
-          retention-days: 30
+          retention-days: 90
   operating_gate:
-    needs: [select_snapshot, repair_snapshot, refresh_market, refresh_forecast, refreshed_integrated_audit, certify, preview]
+    needs: [archive_inputs, select_snapshot, repair_snapshot, refresh_market, refresh_forecast, refreshed_integrated_audit, certify, preview]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Reject incomplete or skipped required jobs
         env:
+          ARCHIVE_RESULT: ${{ needs.archive_inputs.result }}
           SELECT_RESULT: ${{ needs.select_snapshot.result }}
           REPAIR_RESULT: ${{ needs.repair_snapshot.result }}
           MARKET_RESULT: ${{ needs.refresh_market.result }}
@@ -883,6 +1120,7 @@ jobs:
           PREVIEW_RESULT: ${{ needs.preview.result }}
         run: |
           set -euo pipefail
+          test "$ARCHIVE_RESULT" = success
           test "$SELECT_RESULT" = success
           if [ "$REPAIR_RESULT" != success ]; then
             test "$MARKET_RESULT" = success
@@ -913,4 +1151,4 @@ jobs:
         with:
           name: v33-daily-operating-gate
           path: operating-gate.json
-          retention-days: 30
+          retention-days: 90
