@@ -259,15 +259,36 @@ jobs:
         run: |
           python -u scripts/v33_official_fresh_market.py
           python - <<'PY'
-          import json,os
+          import json,os,copy
           from pathlib import Path
+          from datetime import date,timedelta
           def read(p):return json.loads(Path(p).read_text())
+          def exact(rows):
+              assert len(rows)==300 and len({r["ticker"] for r in rows})==300, "fixed raw KOSPI top300 required"
+              return {r["ticker"]:(r["name"],r["market_cap"],r.get("close")) for r in rows}
+          def route(old,new,old_rows,new_rows):
+              before=date.fromisoformat(old["asof"])
+              after=date.fromisoformat(new["asof"])
+              assert after>=before, "latest KOSPI session not confirmed; no stale fallback"
+              a,b=exact(old_rows),exact(new_rows)
+              return after==before and a==b
+          # Isolated routing checks only: never publish or score synthetic records.
+          sample=[{"ticker":f"{i:06d}","name":f"sample{i}","market_cap":1000+i,"close":100+i} for i in range(300)]
+          s={"asof":"2026-12-04"};later={"asof":"2026-12-07"};earlier={"asof":"2026-12-03"}
+          assert route(s,s,sample,copy.deepcopy(sample))
+          assert not route(s,later,sample,sample)
+          changed=copy.deepcopy(sample);changed[0]["close"]+=1
+          assert not route(s,s,sample,changed)
+          changed=copy.deepcopy(sample);changed[0]["ticker"]="999999"
+          assert not route(s,s,sample,changed)
+          for bad,rows in ((earlier,sample),(s,sample[:-1]),(s,sample[:-1]+sample[:1])):
+              try:route(s,bad,sample,rows)
+              except AssertionError:pass
+              else:raise AssertionError("invalid snapshot accepted")
+          print("DAILY ROUTING CONTRACT PASS: same session reuse, next session full refresh, changed price/universe full refresh, stale/short/duplicate rejected")
           old=read("archive-market/audit-fresh-evaluation/summary.json")
           new=read("audit-fresh-evaluation/summary.json")
-          assert new.get("asof") and new["asof"]>=old["asof"], "latest KOSPI session not confirmed; no stale fallback"
-          def exact(p):
-              return {r["ticker"]:(r["name"],r["market_cap"],r.get("close")) for r in read(p)}
-          same=new["asof"]==old["asof"] and exact("archive-market/audit-fresh-evaluation/raw_market_top300.json")==exact("audit-fresh-evaluation/raw_market_top300.json")
+          same=route(old,new,read("archive-market/audit-fresh-evaluation/raw_market_top300.json"),read("audit-fresh-evaluation/raw_market_top300.json"))
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("reuse="+str(same).lower()+"\n")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("session="+new["asof"]+"\n")
           print("EXACT SNAPSHOT REUSE",same,new["asof"])
