@@ -1,3 +1,4 @@
+# Rehearsal execution marker: 2026-12-07 07:00 KST
 # Read-only operating candidate. Cron is effective only when present on the default branch.
 # No write or deployment permissions; prior production files remain untouched.
 name: Q Stone Park v3.3 daily operating rehearsal
