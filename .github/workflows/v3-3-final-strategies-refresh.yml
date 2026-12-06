@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [v3-3-final-eligibility-certification]
     paths:
+      - 'scripts/v33_targeted_base_recovery.py'
+      - 'tests/test_v33_targeted_base_recovery.py'
       - 'scripts/v33_market_snapshot_repair.py'
       - 'scripts/v33_unified_priority_four.py'
       - 'scripts/v33_official_fresh_market.py'
@@ -49,7 +51,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-market-input
-          run-id: 47530279592
+          run-id: 47650765650
           github-token: ${{ github.token }}
           path: archive-market
       - uses: actions/download-artifact@v4
@@ -94,31 +96,31 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-market-input
-          run-id: 47530279592
+          run-id: 47650765650
           github-token: ${{ github.token }}
           path: .
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-forecast-input
-          run-id: 47530279592
+          run-id: 47650765650
           github-token: ${{ github.token }}
           path: audit-unified-sources
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-four
-          run-id: 47530279592
+          run-id: 47650765650
           github-token: ${{ github.token }}
           path: .
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-base
-          run-id: 47530279592
+          run-id: 47650765650
           github-token: ${{ github.token }}
           path: audit-unified-base-recovery
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-integrated-evidence
-          run-id: 47530279592
+          run-id: 47650765650
           github-token: ${{ github.token }}
           path: .
       - uses: actions/download-artifact@v4
@@ -133,6 +135,12 @@ jobs:
           run-id: 46667454733
           github-token: ${{ github.token }}
           path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-industry-margin-recovery-evidence
+          run-id: 46051543687
+          github-token: ${{ github.token }}
+          path: observations
       - name: Verify exact archived input and recover only missing market slots
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
@@ -142,9 +150,11 @@ jobs:
         run: |
           python -m py_compile scripts/v33_unified_priority_four.py scripts/v33_market_snapshot_repair.py
           PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_market_snapshot_repair.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_targeted_base_recovery.py' -v
           cp -r audit-unified-engine prior-b
           python -u scripts/v33_unified_priority_four.py
           python -u scripts/v33_market_snapshot_repair.py
+          python -u scripts/v33_targeted_base_recovery.py
       - name: Reconfirm latest session and replay full audit
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
@@ -476,7 +486,9 @@ jobs:
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
         run: python -u scripts/v33_unified_six_recovery.py
       - name: Recover missing base trading value and leading market indicators from same-session evidence
-        run: python -u scripts/v33_market_snapshot_repair.py
+        run: |
+          python -u scripts/v33_market_snapshot_repair.py
+          python -u scripts/v33_targeted_base_recovery.py
       - name: Check newest confirmed market session separately from score ledger
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}

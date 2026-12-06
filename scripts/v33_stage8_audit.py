@@ -21,6 +21,17 @@ def check_slot(k,z,base):
     e=z.get("evidence") or {};v=e.get("value")
     if not finite(v):return None,"numeric_evidence_missing"
     m=z.get("alternative_metric") or ""
+    if e.get("targeted_archive_recovery") is True:
+        pool=e.get("peer_values",{})
+        if k not in ("sales_cagr","operating_return_on_assets","asset_turnover","margin_stability") or not isinstance(pool,dict) or len(pool)<3 or not all(finite(x) for x in pool.values()) or e.get("lower_better")!=(k=="margin_stability"):
+            return None,"targeted_archive_formula_unverified"
+        if k=="sales_cagr":
+            annual=e.get("annual_sales",{})
+            years=sorted(annual)
+            if len(years)<4 or not all(finite(annual[y]) and annual[y]>0 for y in years[-4:]) or not close(v,100*((annual[years[-1]]/annual[years[-4]])**(1/3)-1)):
+                return None,"targeted_archive_cagr_unverified"
+        q=percentile(v,list(pool.values()),e["lower_better"],3)
+        return round(z["weight"]*q,6),"targeted_archive_raw_formula_recompute"
     if e.get("archive_recomputed") is True:
         from v33_archive_reuse import historical_fraction
         q=historical_fraction(k,e,m)

@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [v3-3-final-eligibility-certification]
     paths:
+      - 'scripts/v33_targeted_base_recovery.py'
+      - 'tests/test_v33_targeted_base_recovery.py'
       - 'scripts/v33_market_snapshot_repair.py'
       - 'scripts/v33_unified_priority_four.py'
       - 'scripts/v33_official_fresh_market.py'
