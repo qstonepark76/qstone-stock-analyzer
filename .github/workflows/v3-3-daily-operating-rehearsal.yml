@@ -258,7 +258,21 @@ jobs:
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
         run: |
-          python -u scripts/v33_official_fresh_market.py
+          export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("archive-market/audit-fresh-evaluation/summary.json"))["asof"])')"
+          test -n "$QSTONE_MIN_SESSION"
+          confirmed=false
+          for attempt in 1 2 3; do
+            if python -u scripts/v33_official_fresh_market.py && python -c 'import json,os; from datetime import date; s=json.load(open("audit-fresh-evaluation/summary.json")); assert s.get("asof") and date.fromisoformat(s["asof"])>=date.fromisoformat(os.environ["QSTONE_MIN_SESSION"]) and s.get("top300_count")==300, "KRX latest eligible session unavailable"; print("KRX SESSION CONFIRMED",s["asof"])'; then
+              confirmed=true
+              break
+            fi
+            echo "::warning::KRX session at or after $QSTONE_MIN_SESSION unavailable (attempt $attempt/3); no older snapshot accepted"
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 30))"; fi
+          done
+          if [ "$confirmed" != true ]; then
+            echo "::error::KRX session confirmation failed after bounded retries; last certified snapshot retained; no new publication"
+            exit 1
+          fi
           python - <<'PY'
           import json,os,copy
           from pathlib import Path
@@ -387,7 +401,24 @@ jobs:
         run: |
           mkdir -p latest-confirmation
           cp -r frozen latest-confirmation/
-          (cd latest-confirmation && python -u ../scripts/v33_official_fresh_market.py)
+          FLOOR="$(python -c 'import json; print(json.load(open("audit-fresh-evaluation/summary.json"))["asof"])')"
+          cd latest-confirmation
+          export QSTONE_MIN_SESSION="$FLOOR"
+          test -n "$QSTONE_MIN_SESSION"
+          confirmed=false
+          for attempt in 1 2 3; do
+            if python -u ../scripts/v33_official_fresh_market.py && python -c 'import json,os; from datetime import date; s=json.load(open("audit-fresh-evaluation/summary.json")); assert s.get("asof") and date.fromisoformat(s["asof"])>=date.fromisoformat(os.environ["QSTONE_MIN_SESSION"]) and s.get("top300_count")==300, "KRX latest eligible session unavailable"; print("KRX SESSION CONFIRMED",s["asof"])'; then
+              confirmed=true
+              break
+            fi
+            echo "::warning::KRX session at or after $QSTONE_MIN_SESSION unavailable (attempt $attempt/3); no older snapshot accepted"
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 30))"; fi
+          done
+          if [ "$confirmed" != true ]; then
+            echo "::error::KRX session confirmation failed after bounded retries; last certified snapshot retained; no new publication"
+            exit 1
+          fi
+          cd ..
           python - <<'PY'
           import json
           def read(p):return json.load(open(p))
@@ -483,7 +514,21 @@ jobs:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
           QSTONE_MIN_SESSION: ${{ needs.select_snapshot.outputs.session }}
         run: |
-          python -u scripts/v33_official_fresh_market.py
+          export QSTONE_MIN_SESSION="$QSTONE_MIN_SESSION"
+          test -n "$QSTONE_MIN_SESSION"
+          confirmed=false
+          for attempt in 1 2 3; do
+            if python -u scripts/v33_official_fresh_market.py && python -c 'import json,os; from datetime import date; s=json.load(open("audit-fresh-evaluation/summary.json")); assert s.get("asof") and date.fromisoformat(s["asof"])>=date.fromisoformat(os.environ["QSTONE_MIN_SESSION"]) and s.get("top300_count")==300, "KRX latest eligible session unavailable"; print("KRX SESSION CONFIRMED",s["asof"])'; then
+              confirmed=true
+              break
+            fi
+            echo "::warning::KRX session at or after $QSTONE_MIN_SESSION unavailable (attempt $attempt/3); no older snapshot accepted"
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 30))"; fi
+          done
+          if [ "$confirmed" != true ]; then
+            echo "::error::KRX session confirmation failed after bounded retries; last certified snapshot retained; no new publication"
+            exit 1
+          fi
           python - <<'PY'
           import json
           s=json.load(open("audit-fresh-evaluation/summary.json"))
@@ -737,7 +782,21 @@ jobs:
           mkdir -p latest-confirmation
           cp -r frozen latest-confirmation/
           cd latest-confirmation
-          python -u ../scripts/v33_official_fresh_market.py
+          export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("../audit-fresh-evaluation/summary.json"))["asof"])')"
+          test -n "$QSTONE_MIN_SESSION"
+          confirmed=false
+          for attempt in 1 2 3; do
+            if python -u ../scripts/v33_official_fresh_market.py && python -c 'import json,os; from datetime import date; s=json.load(open("audit-fresh-evaluation/summary.json")); assert s.get("asof") and date.fromisoformat(s["asof"])>=date.fromisoformat(os.environ["QSTONE_MIN_SESSION"]) and s.get("top300_count")==300, "KRX latest eligible session unavailable"; print("KRX SESSION CONFIRMED",s["asof"])'; then
+              confirmed=true
+              break
+            fi
+            echo "::warning::KRX session at or after $QSTONE_MIN_SESSION unavailable (attempt $attempt/3); no older snapshot accepted"
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 30))"; fi
+          done
+          if [ "$confirmed" != true ]; then
+            echo "::error::KRX session confirmation failed after bounded retries; last certified snapshot retained; no new publication"
+            exit 1
+          fi
           python - <<'PY'
           import json
           fresh=json.load(open("audit-fresh-evaluation/summary.json"))
@@ -838,7 +897,21 @@ jobs:
           mkdir -p latest-confirmation
           cp -r frozen latest-confirmation/
           cd latest-confirmation
-          python -u ../scripts/v33_official_fresh_market.py
+          export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("../market/audit-fresh-evaluation/summary.json"))["asof"])')"
+          test -n "$QSTONE_MIN_SESSION"
+          confirmed=false
+          for attempt in 1 2 3; do
+            if python -u ../scripts/v33_official_fresh_market.py && python -c 'import json,os; from datetime import date; s=json.load(open("audit-fresh-evaluation/summary.json")); assert s.get("asof") and date.fromisoformat(s["asof"])>=date.fromisoformat(os.environ["QSTONE_MIN_SESSION"]) and s.get("top300_count")==300, "KRX latest eligible session unavailable"; print("KRX SESSION CONFIRMED",s["asof"])'; then
+              confirmed=true
+              break
+            fi
+            echo "::warning::KRX session at or after $QSTONE_MIN_SESSION unavailable (attempt $attempt/3); no older snapshot accepted"
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 30))"; fi
+          done
+          if [ "$confirmed" != true ]; then
+            echo "::error::KRX session confirmation failed after bounded retries; last certified snapshot retained; no new publication"
+            exit 1
+          fi
           python - <<'PY'
           import json
           fresh=json.load(open("audit-fresh-evaluation/summary.json"))
