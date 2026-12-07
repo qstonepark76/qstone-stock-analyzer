@@ -9,7 +9,9 @@ on:
       - '.github/workflows/v3-3-daily-operating-rehearsal.yml'
   workflow_dispatch:
   schedule:
-    - cron: '0 22 * * *'
+    - cron: '0 22 * * *'  # 07:00 KST primary
+    - cron: '30 22 * * *' # 07:30 KST retry 1 only on failure
+    - cron: '0 23 * * *'  # 08:00 KST retry 2 only on failure
 permissions:
   contents: read
   actions: read
@@ -17,7 +19,88 @@ concurrency:
   group: v33-kis-readonly-token
   cancel-in-progress: false
 jobs:
+  schedule_guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_update: ${{ steps.decide.outputs.run_update }}
+      slot: ${{ steps.decide.outputs.slot }}
+    steps:
+      - name: Check primary and two conditional retry slots
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CRON: ${{ github.event.schedule }}
+          WORKFLOW_FILE: v3-3-daily-operating-rehearsal.yml
+        run: |
+          python - <<'PY'
+          import os,json,subprocess
+          from datetime import datetime,timedelta,timezone
+          from pathlib import Path
+          slots={"0 22 * * *":0,"30 22 * * *":1,"0 23 * * *":2}
+          failures={"failure","timed_out","cancelled","action_required","stale","startup_failure"}
+          def decide(slot,prior):
+              if any(r["passed"] for r in prior):return False,"same-day certified update already succeeded"
+              if any(r["status"]!="completed" for r in prior):return False,"earlier update still running"
+              failed=sum(r["conclusion"] in failures for r in prior)
+              if failed>=3:return False,"daily maximum of three attempts reached"
+              if slot==0:return not bool(prior),"primary slot"
+              if failed==0:return False,"no earlier failed scheduled attempt"
+              return True,"conditional retry after earlier failure"
+          good={"status":"completed","conclusion":"success","passed":True}
+          bad={"status":"completed","conclusion":"failure","passed":False}
+          noop={"status":"completed","conclusion":"success","passed":False}
+          active={"status":"in_progress","conclusion":None,"passed":False}
+          assert decide(0,[])[0]
+          assert not decide(1,[good])[0] and not decide(2,[bad,good])[0]
+          assert decide(1,[bad])[0] and decide(2,[bad,bad])[0]
+          assert not decide(2,[bad,bad,bad])[0]
+          assert not decide(1,[active])[0] and not decide(2,[bad,active])[0]
+          assert not decide(1,[])[0] and not decide(2,[noop])[0]
+          assert decide(2,[bad,noop])[0]
+          print("SCHEDULE RETRY CONTRACT PASS: 07:00 primary; 07:30 and 08:00 only following failure; no retry after success or during active run")
+          def api(endpoint,params=()):
+              return json.loads(subprocess.check_output(["gh","api","--method","GET",endpoint,*params],text=True))
+          repo=os.environ["GITHUB_REPOSITORY"]
+          run_id=int(os.environ["GITHUB_RUN_ID"])
+          number=int(os.environ["GITHUB_RUN_NUMBER"])
+          kst=timezone(timedelta(hours=9))
+          day=datetime.now(kst).date().isoformat()
+          if os.environ["GITHUB_EVENT_NAME"]!="schedule":
+              execute,reason,slot=True,"manual or PR verification", "manual"
+          else:
+              cron=os.environ["CRON"]
+              assert cron in slots, "unknown production schedule"
+              slot=slots[cron]
+              # Use creation time of the scheduled run rather than the delayed job start.
+              own=api(f"repos/{repo}/actions/runs/{run_id}")
+              day=datetime.fromisoformat(own["created_at"].replace("Z","+00:00")).astimezone(kst).date().isoformat()
+              runs=api(f"repos/{repo}/actions/workflows/{os.environ['WORKFLOW_FILE']}/runs",["-f","event=schedule","-f",f"branch={os.environ['GITHUB_REF_NAME']}","-f","per_page=100"])["workflow_runs"]
+              prior=[]
+              for r in runs:
+                  if r["run_number"]>=number or r["id"]==run_id:continue
+                  if datetime.fromisoformat(r["created_at"].replace("Z","+00:00")).astimezone(kst).date().isoformat()!=day:continue
+                  passed=False
+                  if r["status"]=="completed" and r["conclusion"]=="success":
+                      aa=api(f"repos/{repo}/actions/runs/{r['id']}/artifacts?per_page=100")["artifacts"]
+                      passed=any(a["name"]=="v33-daily-operating-gate" and not a["expired"] for a in aa)
+                  prior.append({"status":r["status"],"conclusion":r["conclusion"],"passed":passed})
+              execute,reason=decide(slot,prior)
+          result={"run_update":execute,"slot":slot,"kst_date":day,"reason":reason}
+          print("SCHEDULE DECISION",json.dumps(result,ensure_ascii=False))
+          Path("schedule-decision.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              f.write("run_update="+str(execute).lower()+"\n")
+              f.write("slot="+str(slot)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-schedule-decision
+          path: schedule-decision.json
+          retention-days: 90
   archive_inputs:
+    needs: schedule_guard
+    if: needs.schedule_guard.outputs.run_update == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1199,12 +1282,13 @@ jobs:
           path: design05-review/
           retention-days: 90
   operating_gate:
-    needs: [archive_inputs, select_snapshot, repair_snapshot, refresh_market, refresh_forecast, refreshed_integrated_audit, certify, preview]
-    if: ${{ always() && !cancelled() }}
+    needs: [schedule_guard, archive_inputs, select_snapshot, repair_snapshot, refresh_market, refresh_forecast, refreshed_integrated_audit, certify, preview]
+    if: ${{ always() && !cancelled() && (needs.schedule_guard.result != 'success' || needs.schedule_guard.outputs.run_update == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Reject incomplete or skipped required jobs
         env:
+          SCHEDULE_RESULT: ${{ needs.schedule_guard.result }}
           ARCHIVE_RESULT: ${{ needs.archive_inputs.result }}
           SELECT_RESULT: ${{ needs.select_snapshot.result }}
           REPAIR_RESULT: ${{ needs.repair_snapshot.result }}
@@ -1215,6 +1299,7 @@ jobs:
           PREVIEW_RESULT: ${{ needs.preview.result }}
         run: |
           set -euo pipefail
+          test "$SCHEDULE_RESULT" = success
           test "$ARCHIVE_RESULT" = success
           test "$SELECT_RESULT" = success
           if [ "$REPAIR_RESULT" != success ]; then
@@ -1238,7 +1323,7 @@ jobs:
           b=json.loads((p/"browser-review/summary.json").read_text())
           assert all(x>=95 for x in d["actual"].values()) and d["production_published"] is False
           assert {x["viewport"] for x in b}=={"desktop","mobile"} and all(not x["page_errors"] and x["rank_parity"] for x in b)
-          result={"event":os.environ["GITHUB_EVENT_NAME"],"run_id":int(os.environ["GITHUB_RUN_ID"]),"market_asof":d["market_asof"],"actual_coverage":d["actual"],"record_count":d["count"],"performance_status":d["performance_status"],"schedule_kst":"07:00","cron_utc":"0 22 * * *","production_published":False,"scheduled_execution_verified":os.environ["GITHUB_EVENT_NAME"]=="schedule"}
+          result={"event":os.environ["GITHUB_EVENT_NAME"],"run_id":int(os.environ["GITHUB_RUN_ID"]),"market_asof":d["market_asof"],"actual_coverage":d["actual"],"record_count":d["count"],"performance_status":d["performance_status"],"schedule_kst":"07:00","cron_utc":"0 22 * * *","conditional_retry_kst":["07:30","08:00"],"max_scheduled_retries":2,"production_published":False,"scheduled_execution_verified":os.environ["GITHUB_EVENT_NAME"]=="schedule"}
           Path("operating-gate.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
           print("DAILY OPERATING GATE PASS",json.dumps(result,ensure_ascii=False))
           PY
