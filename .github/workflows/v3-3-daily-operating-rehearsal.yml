@@ -340,8 +340,13 @@ jobs:
         id: choose
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          QSTONE_VALIDATION_MIN_SESSION: '2026-12-07'
         run: |
           export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("archive-market/audit-fresh-evaluation/summary.json"))["asof"])')"
+          # Enforce the requested new trading session for this one-off PR verification only.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$QSTONE_MIN_SESSION" \< "$QSTONE_VALIDATION_MIN_SESSION" ]; then
+            export QSTONE_MIN_SESSION="$QSTONE_VALIDATION_MIN_SESSION"
+          fi
           test -n "$QSTONE_MIN_SESSION"
           confirmed=false
           for attempt in 1 2 3; do
