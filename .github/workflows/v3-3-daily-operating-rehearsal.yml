@@ -9,9 +9,9 @@ on:
       - '.github/workflows/v3-3-daily-operating-rehearsal.yml'
   workflow_dispatch:
   schedule:
-    - cron: '0 22 * * *'  # 07:00 KST primary
-    - cron: '30 22 * * *' # 07:30 KST retry 1 only on failure
-    - cron: '0 23 * * *'  # 08:00 KST retry 2 only on failure
+    - cron: '0 23 * * *'  # 08:00 KST primary
+    - cron: '30 23 * * *' # 08:30 KST retry 1 only on failure
+    - cron: '0 0 * * *'   # 09:00 KST retry 2 only on failure
 permissions:
   contents: read
   actions: read
@@ -37,7 +37,7 @@ jobs:
           import os,json,subprocess
           from datetime import datetime,timedelta,timezone
           from pathlib import Path
-          slots={"0 22 * * *":0,"30 22 * * *":1,"0 23 * * *":2}
+          slots={"0 23 * * *":0,"30 23 * * *":1,"0 0 * * *":2}
           failures={"failure","timed_out","cancelled","action_required","stale","startup_failure"}
           def decide(slot,prior):
               if any(r["passed"] for r in prior):return False,"same-day certified update already succeeded"
@@ -58,7 +58,7 @@ jobs:
           assert not decide(1,[active])[0] and not decide(2,[bad,active])[0]
           assert not decide(1,[])[0] and not decide(2,[noop])[0]
           assert decide(2,[bad,noop])[0]
-          print("SCHEDULE RETRY CONTRACT PASS: 07:00 primary; 07:30 and 08:00 only following failure; no retry after success or during active run")
+          print("SCHEDULE RETRY CONTRACT PASS: 08:00 primary; 08:30 and 09:00 only following failure; no retry after success or during active run")
           def api(endpoint,params=()):
               return json.loads(subprocess.check_output(["gh","api","--method","GET",endpoint,*params],text=True))
           repo=os.environ["GITHUB_REPOSITORY"]
@@ -1328,7 +1328,7 @@ jobs:
           b=json.loads((p/"browser-review/summary.json").read_text())
           assert all(x>=95 for x in d["actual"].values()) and d["production_published"] is False
           assert {x["viewport"] for x in b}=={"desktop","mobile"} and all(not x["page_errors"] and x["rank_parity"] for x in b)
-          result={"event":os.environ["GITHUB_EVENT_NAME"],"run_id":int(os.environ["GITHUB_RUN_ID"]),"market_asof":d["market_asof"],"actual_coverage":d["actual"],"record_count":d["count"],"performance_status":d["performance_status"],"schedule_kst":"07:00","cron_utc":"0 22 * * *","conditional_retry_kst":["07:30","08:00"],"max_scheduled_retries":2,"production_published":False,"scheduled_execution_verified":os.environ["GITHUB_EVENT_NAME"]=="schedule"}
+          result={"event":os.environ["GITHUB_EVENT_NAME"],"run_id":int(os.environ["GITHUB_RUN_ID"]),"market_asof":d["market_asof"],"actual_coverage":d["actual"],"record_count":d["count"],"performance_status":d["performance_status"],"schedule_kst":"08:00","cron_utc":"0 23 * * *","conditional_retry_kst":["08:30","09:00"],"max_scheduled_retries":2,"production_published":False,"scheduled_execution_verified":os.environ["GITHUB_EVENT_NAME"]=="schedule"}
           Path("operating-gate.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
           print("DAILY OPERATING GATE PASS",json.dumps(result,ensure_ascii=False))
           PY
