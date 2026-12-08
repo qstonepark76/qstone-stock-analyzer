@@ -340,6 +340,7 @@ jobs:
         id: choose
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          ENGINE_SHA: b737df8a3bcf1960838066d1d291e379d1d7d2e2
           QSTONE_VALIDATION_MIN_SESSION: '2026-12-07'
         run: |
           export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("archive-market/audit-fresh-evaluation/summary.json"))["asof"])')"
@@ -392,6 +393,8 @@ jobs:
           old=read("archive-market/audit-fresh-evaluation/summary.json")
           new=read("audit-fresh-evaluation/summary.json")
           same=route(old,new,read("archive-market/audit-fresh-evaluation/raw_market_top300.json"),read("audit-fresh-evaluation/raw_market_top300.json"))
+          marker=Path("archive-market/incremental-market.json")
+          same=same and marker.exists() and read(marker).get("engine_sha")==os.environ["ENGINE_SHA"]
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("reuse="+str(same).lower()+"\n")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("session="+new["asof"]+"\n")
           print("EXACT SNAPSHOT REUSE",same,new["asof"])
@@ -622,6 +625,64 @@ jobs:
           s=json.load(open("audit-fresh-evaluation/summary.json"))
           assert s.get("asof"), "No confirmed KRX session"
           PY
+      - name: Reuse exact-session market and forecast inputs from successful source stages
+        id: incremental
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE_SHA: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+        run: |
+          python - <<'PY'
+          import json,os,subprocess,shutil
+          from pathlib import Path
+          def read(p):return json.loads(Path(p).read_text())
+          def gh(*args):return subprocess.check_output(["gh",*args],text=True)
+          def exact(root):
+              rows=read(root/"audit-fresh-evaluation/raw_market_top300.json")
+              assert len(rows)==len({r["ticker"] for r in rows})==300
+              return {r["ticker"]:(r["name"],r["market_cap"],r.get("close")) for r in rows}
+          repo=os.environ["GITHUB_REPOSITORY"]; current=int(os.environ["GITHUB_RUN_ID"])
+          base=Path("."); stamp=read("audit-fresh-evaluation/summary.json")["asof"]; expected=exact(base)
+          selected=""; forecast=""
+          runs=json.loads(gh("run","list","--repo",repo,"--workflow","Q Stone Park v3.3 daily operating rehearsal","--limit","20","--json","databaseId,status"))
+          # The two historical runs used identical market/forecast collector code.
+          legacy={48016931697,48090843332}
+          for r in runs:
+              rid=r["databaseId"]
+              if rid==current or r["status"]!="completed":continue
+              tmp=Path("incremental-candidate")
+              shutil.rmtree(tmp,ignore_errors=True)
+              try:
+                  jobs=json.loads(gh("api",f"repos/{repo}/actions/runs/{rid}/jobs?per_page=100"))["jobs"]
+                  ok={j["name"] for j in jobs if j["conclusion"]=="success"}
+                  if "refresh_market" not in ok:continue
+                  gh("run","download",str(rid),"--repo",repo,"-n","stage7-refreshed-market-input","-D",str(tmp))
+                  marker=tmp/"incremental-market.json"
+                  if rid not in legacy and (not marker.exists() or read(marker)["engine_sha"]!=os.environ["ENGINE_SHA"]):continue
+                  if read(tmp/"audit-fresh-evaluation/summary.json")["asof"]!=stamp or exact(tmp)!=expected:continue
+                  master=read(tmp/"audit-fresh-evaluation/security_master_audit.json")
+                  assert len(master)==300 and {x["market_record"]["ticker"] for x in master}==set(expected) and all(x["status"]=="master_received" for x in master)
+                  kis=read(tmp/"audit-fresh-kis/market.json")
+                  assert kis["asof"]==stamp and set(kis["records"])==set(expected)
+                  cal=read(tmp/"fresh-market-input/calendar_audit.json")
+                  assert cal["asof"]==stamp and cal["sessions"]==61 and cal["status"]=="market_window_staged"
+                  # All files were produced by a successful source stage; no old scores copied.
+                  for folder in ("audit-fresh-evaluation","fresh-market-input","audit-fresh-kis"):
+                      shutil.copytree(tmp/folder,base/folder,dirs_exist_ok=True)
+                  selected=str(rid)
+                  if "refresh_forecast" in ok:forecast=selected
+                  break
+              except (AssertionError,KeyError,ValueError,OSError,subprocess.CalledProcessError) as e:
+                  print("INCREMENTAL CACHE REJECTED",rid,type(e).__name__)
+              finally:shutil.rmtree(tmp,ignore_errors=True)
+          Path("incremental-market.json").write_text(json.dumps({"engine_sha":os.environ["ENGINE_SHA"],"asof":stamp,"source_run":selected or None,"forecast_run":forecast or None}))
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("reused="+str(bool(selected)).lower()+"\n")
+          print("INCREMENTAL MARKET",stamp,"reused source run",selected or "none; collect changed session")
+          PY
+      - name: Collect market master and history only when exact-session cache is unavailable
+        if: steps.incremental.outputs.reused != 'true'
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
           python -u scripts/v33_official_security_master.py
           python -u scripts/v33_official_market_window.py
       - name: Test exact-session KIS chart history serialization
@@ -629,6 +690,7 @@ jobs:
           python -m py_compile scripts/leading_market_inputs.py
           python -m unittest discover -s tests -p test_leading_market_inputs_history.py -v
       - name: Recollect exact-session adjusted prices and investor flows
+        if: steps.incremental.outputs.reused != 'true'
         env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
@@ -641,6 +703,7 @@ jobs:
             audit-fresh-evaluation/
             fresh-market-input/
             audit-fresh-kis/
+            incremental-market.json
           retention-days: 90
   refresh_forecast:
     needs: refresh_market
@@ -688,7 +751,37 @@ jobs:
         run: |
           mkdir -p 'wics'
           cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+      - name: Reuse same-session forecast observations; never carry stale forecasts into a new session
+        id: incremental_forecast
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,os,subprocess,shutil
+          from pathlib import Path
+          def read(p):return json.loads(Path(p).read_text())
+          reused=False
+          p=Path("incremental-market.json")
+          if p.exists():
+              rid=read(p).get("forecast_run")
+              if rid:
+                  try:
+                      subprocess.check_call(["gh","run","download",str(rid),"--repo",os.environ["GITHUB_REPOSITORY"],"-n","stage7-refreshed-forecast-input","-D","forecast-cache"])
+                      s=read("forecast-cache/summary.json")
+                      master=read("audit-fresh-evaluation/security_master_audit.json")
+                      targets={x["market_record"]["ticker"] for x in master if x["master"].get("share_type")=="보통주"}
+                      r=read("forecast-cache/records.json")
+                      assert s["asof"]==read("audit-fresh-evaluation/summary.json")["asof"] and s["targets"]==len(targets) and targets<=set(r) and not s["stopped"]
+                      assert all(r[t]["ticker"]==t and isinstance(r[t]["base"],dict) and isinstance(r[t]["leading"],dict) for t in targets)
+                      assert isinstance(read("forecast-cache/industry.json"),dict)
+                      shutil.copytree("forecast-cache","audit-unified-sources",dirs_exist_ok=True)
+                      reused=True
+                  except (AssertionError,KeyError,ValueError,OSError,subprocess.CalledProcessError) as e:print("FORECAST CACHE REJECTED",type(e).__name__)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("reused="+str(reused).lower()+"\n")
+          print("INCREMENTAL FORECAST",reused)
+          PY
       - name: Collect Naver forecasts first and supplement missing fields from KIS
+        if: steps.incremental_forecast.outputs.reused != 'true'
         env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
