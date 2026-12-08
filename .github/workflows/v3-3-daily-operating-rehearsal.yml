@@ -287,7 +287,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fee851a8f6a880ab67dacde9920f071e96567368
+          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -404,7 +404,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fee851a8f6a880ab67dacde9920f071e96567368
+          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -570,7 +570,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fee851a8f6a880ab67dacde9920f071e96567368
+          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -649,7 +649,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fee851a8f6a880ab67dacde9920f071e96567368
+          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -708,7 +708,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fee851a8f6a880ab67dacde9920f071e96567368
+          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -915,7 +915,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fee851a8f6a880ab67dacde9920f071e96567368
+          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -1099,7 +1099,7 @@ jobs:
         run: echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: fee851a8f6a880ab67dacde9920f071e96567368
+          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
           path: certified-upstream
           persist-credentials: false
       - uses: actions/download-artifact@v4
