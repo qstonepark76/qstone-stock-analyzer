@@ -287,7 +287,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -340,7 +340,7 @@ jobs:
         id: choose
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-          ENGINE_SHA: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ENGINE_SHA: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
           QSTONE_VALIDATION_MIN_SESSION: '2026-12-07'
         run: |
           export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("archive-market/audit-fresh-evaluation/summary.json"))["asof"])')"
@@ -407,7 +407,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -573,7 +573,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -629,7 +629,7 @@ jobs:
         id: incremental
         env:
           GH_TOKEN: ${{ github.token }}
-          ENGINE_SHA: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ENGINE_SHA: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
         run: |
           python - <<'PY'
           import json,os,subprocess,shutil
@@ -645,7 +645,7 @@ jobs:
           selected=""; forecast=""
           runs=json.loads(gh("run","list","--repo",repo,"--workflow","Q Stone Park v3.3 daily operating rehearsal","--limit","20","--json","databaseId,status"))
           # The two historical runs used identical market/forecast collector code.
-          legacy={48016931697,48090843332}
+          legacy={48016931697,48090843332,48097355006}
           for r in runs:
               rid=r["databaseId"]
               if rid==current or r["status"]!="completed":continue
@@ -712,7 +712,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -801,7 +801,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -1008,7 +1008,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -1192,7 +1192,7 @@ jobs:
         run: echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: b737df8a3bcf1960838066d1d291e379d1d7d2e2
+          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
           path: certified-upstream
           persist-credentials: false
       - uses: actions/download-artifact@v4

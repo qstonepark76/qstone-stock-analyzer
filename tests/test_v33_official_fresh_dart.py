@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from v33_official_fresh_dart import resolve_direct_classification
+from v33_official_fresh_dart import resolve_direct_classification, resolve_reviewed_common
 
 
 def fixture(ticker="248070", corp="01159233", name="솔루엠", code="20129"):
@@ -73,6 +73,18 @@ class DirectClassificationTests(unittest.TestCase):
             self.assertIsNone(resolve_direct_classification("025540", "12345678", "시장 약칭", master, dict(company, **{field: bad})))
         master["master"]["share_type"] = "우선주"
         self.assertIsNone(resolve_direct_classification("025540", "12345678", "시장 약칭", master, company))
+
+    def test_reviewed_common_fallback_requires_exact_identity(self):
+        master, _ = fixture(ticker="025540", corp="00157070", name="한국단자", code="2812")
+        master["master"].update(ticker="025540", market="KOSPI", isin="KR7025540006")
+        master["market_record"]["market"]="KOSPI"
+        result=resolve_reviewed_common("025540","00157070","한국단자",master)
+        self.assertIsNone(result["financial_model"])
+        self.assertEqual(result["industry_code"],"2812")
+        self.assertIsNone(resolve_reviewed_common("025540","99999999","한국단자",master))
+        for k,v in (("isin","wrong"),("share_type","우선주"),("market","KOSDAQ")):
+            bad={**master,"master":{**master["master"],k:v}}
+            self.assertIsNone(resolve_reviewed_common("025540","00157070","한국단자",bad))
 
     def test_unclassified_financial_issuer_remains_pending(self):
         master, company = fixture(ticker="099999", corp="00999999", name="미분류금융", code="64101")

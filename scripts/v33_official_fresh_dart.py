@@ -76,6 +76,24 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         "corp_code": corp,
         "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat(),
     }
+def resolve_reviewed_common(ticker, corp, market_name, master_record):
+    """Dated reviewed public issuer evidence; not a blanket exclusion waiver."""
+    m=master_record.get("master") or {}
+    r=master_record.get("market_record") or {}
+    names={"한국단자","한국단자공업"}
+    if not (ticker=="025540" and corp=="00157070" and
+            master_record.get("status")=="master_received" and
+            m.get("ticker")==ticker and m.get("isin")=="KR7025540006" and
+            m.get("market")==r.get("market")=="KOSPI" and m.get("share_type")=="보통주" and
+            r.get("ticker")==ticker and r.get("name")==market_name and
+            _norm_issuer_name(market_name) in names and _norm_issuer_name(m.get("short_name")) in names):
+        return None
+    return {"financial_model":None,"industry_code":"2812","corp_code":corp,
+            "source":"KRX KIND issuer identity + 2026-05-29 corporate governance report (non-financial) + published industry code",
+            "source_refs":["https://kind.krx.co.kr/corpdetail/totalinfo.do?isurCd=02554&kisComCd=385972&method=searchTotalInfo&repIsuCd=KR7025540006",
+            "https://kind.krx.co.kr/external/2026/05/29/000857/20260529001453/99667.htm",
+            "https://bizno.dima.tools/bizno/1398113632"],
+            "user_common_share_confirmation":True,"retrieved_at":datetime.now(timezone(timedelta(hours=9))).isoformat()}
 def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
 def write(p,v):p.parent.mkdir(exist_ok=True,parents=True);p.write_text(json.dumps(v,ensure_ascii=False,allow_nan=False),encoding="utf-8")
 def main():
@@ -105,6 +123,12 @@ def main():
                 else:
                     counts["direct_classification_unresolved"]+=1
             except (requests.RequestException,ValueError,TypeError,KeyError):counts["classification_error"]+=1
+            if not classification_known and cutoff>=date(2026,5,29):
+                direct_classification=resolve_reviewed_common(t,corp,r["name"],master[t])
+                if direct_classification:
+                    classification_known=True;model=direct_classification["financial_model"]
+                    o={**o,"industry_code":direct_classification["industry_code"]}
+                    counts["reviewed_common_fallback"]+=1
         rec={"ticker":t,"name":r["name"],"corp_code":corp,"financial_model":model,"classification_known":classification_known,"industry_code":o.get("industry_code"),"metrics":{},"status":"missing"}
         if direct_classification:rec["direct_classification"]=direct_classification
         records.append(rec)
