@@ -1,0 +1,6 @@
+# Approved market source order (2026-12-08)
+Naver Securities → Korea Investment Securities → KRX. Applies to the initial prior-session universe and close as well as existing evaluation input policy. Keep 08:00 KST; conditional retries 08:30 and 09:00. No changes to formula, weighting, design, eligibility or fund repositories.
+
+Phase 1: read-only qualification workflow collects response status, record counts, schema/date fields and rejected counts; does not export market values or credentials. KIS official rank API has no historical date parameter. Naver current rank also needs evidence of prior regular-session date, cap and complete unfiltered top300. Do not treat a current rank as historical. KRX date comparisons distinguish missing raw rows from parser rejection.
+
+Phase 2 pending observed results: qualify Naver then KIS then KRX, require confirmed exact prior session, KOSPI top300 before exclusions, complete unique ranked universe, actual market caps and closes, no cross-source independent verification unless objective error. Integrate all confirmation paths and test same-session reuse/new-session refresh/all-source-failure preservation before activation. No production changes or approval implied.
