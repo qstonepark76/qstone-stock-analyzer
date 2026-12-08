@@ -61,6 +61,19 @@ class DirectClassificationTests(unittest.TestCase):
         company["corp_name"] = "다른 회사"
         self.assertIsNone(resolve_direct_classification("248070", "01159233", "솔루엠", master, company))
 
+    def test_user_approved_025540_common_with_exact_codes(self):
+        master, company = fixture(ticker="025540", corp="12345678", name="시장 약칭", code="30320")
+        master["master"].update(ticker="025540", market="KOSPI", short_name="다른 약칭")
+        master["market_record"]["market"] = "KOSPI"
+        company["corp_name"] = "법인 정식 명칭"
+        result = resolve_direct_classification("025540", "12345678", "시장 약칭", master, company)
+        self.assertTrue(result["user_common_share_confirmation"])
+        self.assertEqual(result["industry_code"], "30320")
+        for field, bad in (("stock_code", "999999"), ("corp_code", "99999999"), ("corp_cls", "K"), ("induty_code", "64101")):
+            self.assertIsNone(resolve_direct_classification("025540", "12345678", "시장 약칭", master, dict(company, **{field: bad})))
+        master["master"]["share_type"] = "우선주"
+        self.assertIsNone(resolve_direct_classification("025540", "12345678", "시장 약칭", master, company))
+
     def test_unclassified_financial_issuer_remains_pending(self):
         master, company = fixture(ticker="099999", corp="00999999", name="미분류금융", code="64101")
         self.assertIsNone(resolve_direct_classification("099999", "00999999", "미분류금융", master, company))

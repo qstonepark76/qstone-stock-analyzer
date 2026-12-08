@@ -35,12 +35,20 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         return None
     master = master_record.get("master") or {}
     market = master_record.get("market_record") or {}
+    # User confirmed 025540 as common stock. KRX already reports common.
+    # For this ticker only, exact KRX ticker/market and DART stock/corporate
+    # identifiers can resolve a legal-name/short-name difference. Never
+    # override a non-common security, missing issuer ID or financial model.
+    approved_common = (ticker == "025540" and master.get("ticker") == ticker
+                       and master.get("market") == "KOSPI"
+                       and market.get("market") == "KOSPI"
+                       and bool(master.get("short_name")) and bool(corp))
     if (
         master_record.get("status") != "master_received"
         or master.get("share_type") != "보통주"
         or market.get("ticker") != ticker
         or market.get("name") != market_name
-        or _norm_issuer_name(master.get("short_name")) != _norm_issuer_name(market_name)
+        or (not approved_common and _norm_issuer_name(master.get("short_name")) != _norm_issuer_name(market_name))
     ):
         return None
     corp_name = company_info.get("corp_name")
@@ -51,7 +59,7 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         or str(company_info.get("stock_code") or "").strip() != ticker
         or company_info.get("corp_cls") != "Y"
         or not corp_name
-        or _norm_issuer_name(corp_name) != _norm_issuer_name(market_name)
+        or (not approved_common and _norm_issuer_name(corp_name) != _norm_issuer_name(market_name))
         or not code.isdigit()
     ):
         return None
@@ -62,6 +70,9 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         "financial_model": model,
         "industry_code": code,
         "source": "DART company.json + KRX security master",
+        **({"user_common_share_confirmation": True, "market_name": market_name,
+            "master_short_name": master.get("short_name"), "dart_corp_name": corp_name,
+            "identity_basis": "matching KRX ticker and DART stock/corporate codes; user-confirmed common stock"} if approved_common else {}),
         "corp_code": corp,
         "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat(),
     }
