@@ -287,7 +287,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ref: 401c77a87bb2906678ab17fd0246436a1c4076d7
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -340,7 +340,7 @@ jobs:
         id: choose
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-          ENGINE_SHA: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ENGINE_SHA: 401c77a87bb2906678ab17fd0246436a1c4076d7
           QSTONE_VALIDATION_MIN_SESSION: '2026-12-07'
         run: |
           export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("archive-market/audit-fresh-evaluation/summary.json"))["asof"])')"
@@ -407,7 +407,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ref: 401c77a87bb2906678ab17fd0246436a1c4076d7
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -574,7 +574,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ref: 401c77a87bb2906678ab17fd0246436a1c4076d7
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -630,7 +630,7 @@ jobs:
         id: incremental
         env:
           GH_TOKEN: ${{ github.token }}
-          ENGINE_SHA: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ENGINE_SHA: 401c77a87bb2906678ab17fd0246436a1c4076d7
         run: |
           python - <<'PY'
           import json,os,subprocess,shutil
@@ -646,7 +646,7 @@ jobs:
           selected=""; forecast=""
           runs=json.loads(gh("run","list","--repo",repo,"--workflow","Q Stone Park v3.3 daily operating rehearsal","--limit","20","--json","databaseId,status"))
           # The two historical runs used identical market/forecast collector code.
-          legacy={48016931697,48090843332,48097355006,48119624397,48211045612,48215514387}
+          legacy={48016931697,48090843332,48097355006,48119624397,48211045612,48215514387,48232500997}
           for r in runs:
               rid=r["databaseId"]
               if rid==current or r["status"]!="completed":continue
@@ -713,7 +713,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ref: 401c77a87bb2906678ab17fd0246436a1c4076d7
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -803,7 +803,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ref: 401c77a87bb2906678ab17fd0246436a1c4076d7
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -969,6 +969,29 @@ jobs:
             audit-unified-engine/
             audit-fresh-dart/
           retention-days: 90
+      - name: Restore prior eligible monthly target observations only if current source is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_RUN: ${{ steps.integrated_cache.outputs.run_id }}
+        run: |
+          python - <<'PY'
+          import json,os,subprocess,shutil
+          from pathlib import Path
+          root=Path("incremental-monthly")
+          rid=os.environ.get("PRIOR_RUN")
+          if rid:
+              try:
+                  subprocess.check_call(["gh","run","download",rid,"--repo",os.environ["GITHUB_REPOSITORY"],"-n","stage7-refreshed-four","-D",str(root)])
+                  s=json.loads((root/"audit-unified-four/summary.json").read_text())
+                  prev=json.loads(Path("incremental-integrated/audit-latest-gate/summary.json").read_text())
+                  assert s["asof"]==prev["asof"] and s["calendar_ok"]
+                  assert (root/"audit-unified-engine/records.json").is_file()
+                  (root/"provenance.json").write_text(json.dumps({"run_id":int(rid),"asof":s["asof"]}))
+                  print("PRIOR MONTHLY RAW SOURCE",rid,s["asof"])
+              except (AssertionError,KeyError,ValueError,OSError,subprocess.CalledProcessError) as e:
+                  print("PRIOR MONTHLY SOURCE UNAVAILABLE",type(e).__name__)
+                  shutil.rmtree(root,ignore_errors=True)
+          PY
       - name: Recover remaining base score gaps under the original hierarchy
         env:
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
@@ -1057,7 +1080,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ref: 401c77a87bb2906678ab17fd0246436a1c4076d7
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -1242,7 +1265,7 @@ jobs:
         run: echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: e0ed34fa834d9d00c87c09fd38491668da0e5fab
+          ref: 401c77a87bb2906678ab17fd0246436a1c4076d7
           path: certified-upstream
           persist-credentials: false
       - uses: actions/download-artifact@v4
