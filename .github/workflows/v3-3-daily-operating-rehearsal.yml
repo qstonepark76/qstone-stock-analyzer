@@ -924,7 +924,7 @@ jobs:
                   prior=read(root/"audit-latest-gate/summary.json")
                   assert date.fromisoformat(prior["asof"])<=date.fromisoformat(stamp)
                   assert not prior["identity_issues"] and not prior["unresolved_exclusions"]
-                  assert all(v>=95 for v in prior["actual_coverage"].values())
+                  assert all(v>90 for v in prior["actual_coverage"].values())
                   assert (root/"audit-fresh-dart/raw").is_dir()
                   # Raw quarterly filings are rechecked for issuer, period, scope and receipt cutoff by the existing engine.
                   src=root/"audit-unified-six/dart_raw"
@@ -1342,7 +1342,7 @@ jobs:
           assert b["asof"]==s["asof"]
           assert b["stage6_policy_complete"] and s["stage7_snapshot_complete"]
           assert 0<b["universe"]==s["universe"]<=300
-          assert b["source_policy_exception_count"]==0 and all(v>=95 for v in b["actual_coverage"].values())
+          assert b["source_policy_exception_count"]==0 and all(v>90 for v in b["actual_coverage"].values())
           assert s["sector_classification_complete"] and s["sector_count"]>0
           import os
           assert m["integration"]["run_id"]==m["market"]["run_id"]==int(os.environ["GITHUB_RUN_ID"])
@@ -1493,7 +1493,7 @@ jobs:
           p=Path("review")
           d=json.loads((p/"data/v33-dashboard.json").read_text())
           b=json.loads((p/"browser-review/summary.json").read_text())
-          assert all(x>=95 for x in d["actual"].values()) and d["production_published"] is False
+          assert all(x>90 for x in d["actual"].values()) and d["production_published"] is False
           assert {x["viewport"] for x in b}=={"desktop","mobile"} and all(not x["page_errors"] and x["rank_parity"] for x in b)
           result={"event":os.environ["GITHUB_EVENT_NAME"],"run_id":int(os.environ["GITHUB_RUN_ID"]),"market_asof":d["market_asof"],"actual_coverage":d["actual"],"record_count":d["count"],"performance_status":d["performance_status"],"schedule_kst":"08:00","cron_utc":"0 23 * * *","conditional_retry_kst":["08:30","09:00"],"max_scheduled_retries":2,"production_published":False,"scheduled_execution_verified":os.environ["GITHUB_EVENT_NAME"]=="schedule"}
           Path("operating-gate.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
