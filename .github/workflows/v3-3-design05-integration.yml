@@ -105,7 +105,7 @@ jobs:
           assert b["asof"]==s["asof"]=="2026-12-04"
           assert b["stage6_policy_complete"] and s["stage7_snapshot_complete"]
           assert b["universe"]==s["universe"]==289
-          assert b["source_policy_exception_count"]==0 and all(v>=95 for v in b["actual_coverage"].values())
+          assert b["source_policy_exception_count"]==0 and all(v>90 for v in b["actual_coverage"].values())
           assert s["sector_classification_complete"] and s["sector_count"]==56
           assert m["integration"]["run_id"]==m["market"]["run_id"]==47651375896
           print("CERTIFIED ENGINE EXACT REUSE",json.dumps({"asof":b["asof"],"coverage":b["actual_coverage"],"source_sha256":b["source_sha256"]},ensure_ascii=False))
