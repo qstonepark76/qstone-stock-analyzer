@@ -24,6 +24,12 @@ class ReviewedWicsTests(unittest.TestCase):
     def test_canonical_spacing_is_preserved(self):
         new = apply_overrides([{"ticker":"012330","wics":{"code":"G251010","label":"자동차 부품"}}])
         self.assertEqual(new[-1]["wics"]["name"],"자동차 부품")
+    def test_provider_label_alias(self):
+        old = [{"ticker":"005850","wics":{"code":"G251010","label":"자동차 부품 및 장비"}}]
+        new = apply_overrides(old)
+        self.assertEqual(new[0],old[0])
+        self.assertEqual(new[-1]["wics"]["name"],"자동차 부품 및 장비")
+        self.assertEqual(new[-1]["wics"]["code"],"G251010")
     def test_duplicate_rejected(self):
         with self.assertRaises(AssertionError):
             apply_overrides([{"ticker":"025540"},{"ticker":"025540"}])

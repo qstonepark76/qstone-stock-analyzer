@@ -287,7 +287,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ref: 2903b0ce26aad7197e548ebb58f6e3caa308544e
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -340,7 +340,7 @@ jobs:
         id: choose
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-          ENGINE_SHA: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ENGINE_SHA: 2903b0ce26aad7197e548ebb58f6e3caa308544e
           QSTONE_VALIDATION_MIN_SESSION: '2026-12-07'
         run: |
           export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("archive-market/audit-fresh-evaluation/summary.json"))["asof"])')"
@@ -407,7 +407,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ref: 2903b0ce26aad7197e548ebb58f6e3caa308544e
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -574,7 +574,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ref: 2903b0ce26aad7197e548ebb58f6e3caa308544e
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -630,7 +630,7 @@ jobs:
         id: incremental
         env:
           GH_TOKEN: ${{ github.token }}
-          ENGINE_SHA: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ENGINE_SHA: 2903b0ce26aad7197e548ebb58f6e3caa308544e
         run: |
           python - <<'PY'
           import json,os,subprocess,shutil
@@ -646,7 +646,7 @@ jobs:
           selected=""; forecast=""
           runs=json.loads(gh("run","list","--repo",repo,"--workflow","Q Stone Park v3.3 daily operating rehearsal","--limit","20","--json","databaseId,status"))
           # The two historical runs used identical market/forecast collector code.
-          legacy={48016931697,48090843332,48097355006,48119624397}
+          legacy={48016931697,48090843332,48097355006,48119624397,48211045612}
           for r in runs:
               rid=r["databaseId"]
               if rid==current or r["status"]!="completed":continue
@@ -713,7 +713,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ref: 2903b0ce26aad7197e548ebb58f6e3caa308544e
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -803,7 +803,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ref: 2903b0ce26aad7197e548ebb58f6e3caa308544e
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -898,8 +898,53 @@ jobs:
           mkdir -p resume/price_raw
           if test -d resume-price/price_raw; then cp -a resume-price/price_raw/. resume/price_raw/; fi
           python -u scripts/v33_latest_forecast_reparse.py
+      - name: Reuse completed integrated raw observations before collecting changed or missing inputs
+        id: integrated_cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,os,shutil,subprocess
+          from pathlib import Path
+          from datetime import date
+          def gh(*args):return subprocess.check_output(["gh",*args],text=True)
+          def read(p):return json.loads(Path(p).read_text())
+          repo=os.environ["GITHUB_REPOSITORY"];current=int(os.environ["GITHUB_RUN_ID"])
+          stamp=read("audit-fresh-evaluation/summary.json")["asof"]
+          selected=""
+          runs=json.loads(gh("run","list","--repo",repo,"--workflow","Q Stone Park v3.3 daily operating rehearsal","--limit","30","--json","databaseId,status"))
+          for r in runs:
+              rid=r["databaseId"]
+              if rid==current or r["status"]!="completed":continue
+              root=Path("incremental-integrated");shutil.rmtree(root,ignore_errors=True)
+              try:
+                  jobs=json.loads(gh("api",f"repos/{repo}/actions/runs/{rid}/jobs?per_page=100"))["jobs"]
+                  if not any(j["name"]=="refreshed_integrated_audit" and j["conclusion"]=="success" for j in jobs):continue
+                  gh("run","download",str(rid),"--repo",repo,"-n","stage7-refreshed-integrated-evidence","-D",str(root))
+                  prior=read(root/"audit-latest-gate/summary.json")
+                  assert date.fromisoformat(prior["asof"])<=date.fromisoformat(stamp)
+                  assert not prior["identity_issues"] and not prior["unresolved_exclusions"]
+                  assert all(v>=95 for v in prior["actual_coverage"].values())
+                  assert (root/"audit-fresh-dart/raw").is_dir()
+                  # Raw quarterly filings are rechecked for issuer, period, scope and receipt cutoff by the existing engine.
+                  src=root/"audit-unified-six/dart_raw"
+                  if src.is_dir():shutil.copytree(src,"audit-unified-six/dart_raw",dirs_exist_ok=True)
+                  # Adjusted historical price cache reused only for an identical trading session.
+                  src=root/"audit-unified-six/price_raw"
+                  if prior["asof"]==stamp and src.is_dir():shutil.copytree(src,"audit-unified-six/price_raw",dirs_exist_ok=True)
+                  selected=str(rid)
+                  print("INTEGRATED RAW CACHE",selected,prior["asof"],"target",stamp)
+                  break
+              except (AssertionError,KeyError,ValueError,OSError,subprocess.CalledProcessError) as e:
+                  print("INTEGRATED CACHE REJECTED",rid,type(e).__name__)
+                  shutil.rmtree(root,ignore_errors=True)
+          if not selected:shutil.rmtree("incremental-integrated",ignore_errors=True)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("run_id="+selected+"\n")
+          Path("integrated-cache-provenance.json").write_text(json.dumps({"source_run":selected or None,"target_session":stamp,"raw_only":True}))
+          PY
       - name: Recompute dated annual fundamentals and verified issuer classification
         env:
+          QSTONE_PRIOR_INTEGRATED_RUN: ${{ steps.integrated_cache.outputs.run_id }}
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
         run: python -u scripts/v33_official_fresh_dart.py
       - name: Initial same-session integrated scoring
@@ -1002,6 +1047,7 @@ jobs:
             audit-unified-sources/
             audit-unified-engine/
             audit-fresh-dart/
+            integrated-cache-provenance.json
           retention-days: 90
   certify:
     needs: [select_snapshot, repair_snapshot, refreshed_integrated_audit]
@@ -1011,7 +1057,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ref: 2903b0ce26aad7197e548ebb58f6e3caa308544e
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -1196,7 +1242,7 @@ jobs:
         run: echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
+          ref: 2903b0ce26aad7197e548ebb58f6e3caa308544e
           path: certified-upstream
           persist-credentials: false
       - uses: actions/download-artifact@v4

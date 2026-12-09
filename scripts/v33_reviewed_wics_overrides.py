@@ -19,7 +19,9 @@ def apply_overrides(records):
               and (r["wics"].get("name") or r["wics"].get("label"))}
     assert len(labels) <= 1, "inconsistent existing automotive-parts labels"
     label = next(iter(labels), LABEL)
-    assert label.replace(" ", "") == LABEL, "unexpected existing automotive-parts classification"
+    # The approved WICS code is authoritative; retain the exact existing label
+    # so sector TOP5 groups remain internally consistent, even with provider aliases.
+    assert isinstance(label, str) and label.strip(), "empty existing sector label"
     row = next((r for r in result if r["ticker"] == TICKER), None)
     if row is None:
         row = {"ticker": TICKER, "name": "한국단자", "peer_only": False}
@@ -36,7 +38,7 @@ def main():
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(updated, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     tmp.replace(path)
-    print("APPROVED WICS OVERRIDE", TICKER, CODE, LABEL, flush=True)
+    print("APPROVED WICS OVERRIDE", TICKER, CODE, LABEL, "archive label", next(r["wics"]["name"] for r in updated if r["ticker"] == TICKER), flush=True)
 
 if __name__ == "__main__":
     main()
