@@ -287,7 +287,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -340,7 +340,7 @@ jobs:
         id: choose
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-          ENGINE_SHA: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ENGINE_SHA: 0a201a1604528153fb9df80d7dc91994a33a9942
           QSTONE_VALIDATION_MIN_SESSION: '2026-12-07'
         run: |
           export QSTONE_MIN_SESSION="$(python -c 'import json; print(json.load(open("archive-market/audit-fresh-evaluation/summary.json"))["asof"])')"
@@ -407,7 +407,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -464,6 +464,7 @@ jobs:
         run: |
           mkdir -p 'wics'
           cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+          python -u scripts/v33_reviewed_wics_overrides.py
       - name: Restore approved source final-eight-integrated (46667454733)
         run: |
           mkdir -p 'frozen'
@@ -573,7 +574,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -629,7 +630,7 @@ jobs:
         id: incremental
         env:
           GH_TOKEN: ${{ github.token }}
-          ENGINE_SHA: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ENGINE_SHA: 0a201a1604528153fb9df80d7dc91994a33a9942
         run: |
           python - <<'PY'
           import json,os,subprocess,shutil
@@ -645,7 +646,7 @@ jobs:
           selected=""; forecast=""
           runs=json.loads(gh("run","list","--repo",repo,"--workflow","Q Stone Park v3.3 daily operating rehearsal","--limit","20","--json","databaseId,status"))
           # The two historical runs used identical market/forecast collector code.
-          legacy={48016931697,48090843332,48097355006}
+          legacy={48016931697,48090843332,48097355006,48119624397}
           for r in runs:
               rid=r["databaseId"]
               if rid==current or r["status"]!="completed":continue
@@ -712,7 +713,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -751,6 +752,7 @@ jobs:
         run: |
           mkdir -p 'wics'
           cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+          python -u scripts/v33_reviewed_wics_overrides.py
       - name: Reuse same-session forecast observations; never carry stale forecasts into a new session
         id: incremental_forecast
         env:
@@ -801,7 +803,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -856,6 +858,7 @@ jobs:
         run: |
           mkdir -p 'wics'
           cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+          python -u scripts/v33_reviewed_wics_overrides.py
       - name: Restore approved source v33-financial-expanded-source (45657812226)
         run: |
           mkdir -p 'expanded'
@@ -1008,7 +1011,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -1067,6 +1070,7 @@ jobs:
         run: |
           mkdir -p 'wics'
           cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+          python -u scripts/v33_reviewed_wics_overrides.py
       - name: Restore approved source final-eight-integrated (46667454733)
         run: |
           mkdir -p 'frozen'
@@ -1192,7 +1196,7 @@ jobs:
         run: echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: cb2ce0a3ff4ce879db1aa9a2cd2b24790cd6ff0a
+          ref: 0a201a1604528153fb9df80d7dc91994a33a9942
           path: certified-upstream
           persist-credentials: false
       - uses: actions/download-artifact@v4
@@ -1248,6 +1252,7 @@ jobs:
         run: |
           mkdir -p 'wics'
           cp -a 'approved-source-archive/46372073030-wics-valuation-recovery-evidence/.' 'wics/'
+          python -u scripts/v33_reviewed_wics_overrides.py
       - name: Restore approved source final-eight-integrated (46667454733)
         run: |
           mkdir -p 'frozen'
