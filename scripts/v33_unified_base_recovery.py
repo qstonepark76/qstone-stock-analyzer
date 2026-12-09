@@ -56,6 +56,25 @@ def series_latest(soup,key,cut):
         if valid:
             d=max(valid);return d,next(iter(h[d]))
     return None
+def reusable_monthly_target(ticker, item, prior_row, current_row, cut, prior_session):
+    """Recompute a valid prior monthly observation; never copy old points or close."""
+    if (not prior_row or prior_row.get("ticker")!=ticker or current_row.get("ticker")!=ticker
+            or not current_row.get("corp_code") or prior_row.get("corp_code")!=current_row.get("corp_code")
+            or prior_row.get("name")!=current_row.get("name")
+            or prior_row.get("financial_model")!=current_row.get("financial_model")
+            or item.get("alternative_metric")!="published_monthly_target"):
+        return None
+    e=item.get("evidence") or {}
+    a,b=day(e.get("prior_date")),day(e.get("current_date"))
+    x,y=e.get("prior_target"),e.get("current_target")
+    if (not a or not b or not a<b<=prior_session<=cut or not 0<=(cut-b).days<=7
+            or not 20<=(b-a).days<=45 or not all(finite(v) and v>0 for v in (x,y))
+            or e.get("source_ref")!=HOST+"/v3/company/c1010001.aspx?cmp_cd="+ticker):
+        return None
+    v=100*(y/x-1)
+    if not finite(e.get("value")) or abs(v-e["value"])>1e-7:return None
+    return {**e,"value":v,"archive_source_date":b.isoformat(),"archive_observed_session":prior_session.isoformat(),"archive_recomputed":True}
+
 def main():
     before=read("prior-four/audit-unified-engine/summary.json");stamp=before["asof"];cut=date.fromisoformat(stamp);year=cut.year-1
     rows=read("prior-four/audit-unified-engine/records.json");ledger={x["ticker"]:x for x in read("prior-four/audit-unified-engine/source_ledger.json")}
@@ -180,6 +199,27 @@ def main():
         if finite(close) and close>0:
             v=100*(target/close-1)
             add(t,"upside",{**e,"value":v,"target":target,"close":close,"market_date":stamp,"source_ref":e["source_ref"]+"; KRX close"},0 if v<=0 else curve("upside",v),"published_target_vs_current_close")
+    # A prior direct Naver monthly series remains valid for the same seven-day
+    # window as a newly fetched series. Use only for missing slots; retain
+    # actual observation dates and compute upside from today's selected close.
+    prior_dir=Path("incremental-monthly")
+    if (prior_dir/"provenance.json").is_file():
+        meta=read(prior_dir/"provenance.json")
+        prior_stamp=day(meta.get("asof"))
+        old_four=read(prior_dir/"audit-unified-four/records.json")
+        old_rows={r["ticker"]:r for r in read(prior_dir/"audit-unified-engine/records.json")}
+        assert prior_stamp and prior_stamp<=cut and read(prior_dir/"audit-unified-four/summary.json")["asof"]==meta["asof"]
+        for t in sorted(ids):
+            if not (missing(by[t],"target_revision") or missing(by[t],"upside")):continue
+            e=reusable_monthly_target(t,old_four.get(t,{}).get("target_consensus_monthly_revision",{}),old_rows.get(t),by[t],cut,prior_stamp)
+            if e is None:continue
+            e={**e,"source_archive_run":meta["run_id"]}
+            add(t,"target_revision",e,0 if e["value"]==0 else curve("target_revision",e["value"]),"published_monthly_target")
+            close=ledger[t].get("close")
+            if finite(close) and close>0:
+                v=100*(e["current_target"]/close-1)
+                add(t,"upside",{**e,"value":v,"target":e["current_target"],"close":close,"market_date":stamp,"source_ref":e["source_ref"]+"; KRX close"},0 if v<=0 else curve("upside",v),"published_target_vs_current_close")
+            counts["prior_monthly_source_reused"]+=1
     # Reuse actual verified report ledger, latest per broker, with direct
     # numeric net-income parser first. Reports only as fallback.
     reports=defaultdict(lambda:defaultdict(list));extracted=defaultdict(list)
