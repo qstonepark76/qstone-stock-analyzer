@@ -1,0 +1,31 @@
+name: Q Stone Park v3.3 market source qualification
+on:
+  pull_request:
+    branches: [v3-3-dashboard-design]
+    paths:
+      - '.github/workflows/v3-3-market-source-qualification.yml'
+      - 'scripts/v33_market_source_diagnostics.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v33-kis-readonly-token
+  cancel-in-progress: false
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: Observe Naver, KIS, KRX in approved order
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: python -u scripts/v33_market_source_diagnostics.py

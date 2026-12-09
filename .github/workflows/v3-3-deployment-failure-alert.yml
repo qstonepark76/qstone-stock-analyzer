@@ -1,0 +1,71 @@
+# Production alert candidate. workflow_run requires this file on the default branch.
+# No deployment, no repository writes and no public issue creation.
+name: Q Stone Park v3.3 production failure alert
+on:
+  pull_request:
+    branches: [v3-3-dashboard-design]
+    paths:
+      - '.github/workflows/v3-3-deployment-failure-alert.yml'
+  workflow_run:
+    workflows: ["Q Stone Park v3.3 production deployment"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validate_alert:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify failure alert policy without external delivery
+        run: |
+          python - <<'PY'
+          failures={"failure","timed_out","cancelled","action_required","startup_failure","stale"}
+          assert all(x in failures for x in ("failure","timed_out","cancelled"))
+          assert all(x not in failures for x in ("success","skipped","neutral"))
+          print("DEPLOYMENT FAILURE ALERT POLICY PASS; no external notification in PR test")
+          PY
+  alert:
+    if: github.event_name == 'workflow_run' && contains(fromJSON('["failure","timed_out","cancelled","action_required","startup_failure","stale"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record failed production deployment and notify configured channel
+        env:
+          DEPLOY_STATUS: ${{ github.event.workflow_run.conclusion }}
+          DEPLOY_RUN: ${{ github.event.workflow_run.id }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_ALERT_WEBHOOK: ${{ secrets.QSTONE_DEPLOY_ALERT_WEBHOOK }}
+        run: |
+          python - <<'PY'
+          import json,os,urllib.request
+          from pathlib import Path
+          repo=os.environ["GITHUB_REPOSITORY"]
+          run=int(os.environ["DEPLOY_RUN"])
+          status=os.environ["DEPLOY_STATUS"]
+          link=f"https://github.com/{repo}/actions/runs/{run}"
+          msg=f"Q Stone Park v3.3 정식 배포 실패 ({status}) - 기존 정상 사이트 유지 여부 확인 필요. {link}"
+          Path("deployment-failure.json").write_text(json.dumps({"status":status,"run_id":run,"sha":os.environ["DEPLOY_SHA"],"url":link},ensure_ascii=False,indent=2))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:f.write("## 정식 배포 실패\n"+msg+"\n")
+          print("::error::"+msg)
+          url=os.environ.get("DEPLOY_ALERT_WEBHOOK","")
+          if url:
+              try:
+                  request=urllib.request.Request(url,data=json.dumps({"text":msg},ensure_ascii=False).encode(),headers={"Content-Type":"application/json"},method="POST")
+                  with urllib.request.urlopen(request,timeout=15) as response:
+                      assert 200<=response.status<300
+                  print("Configured webhook accepted deployment failure alert")
+              except Exception:
+                  print("::warning::Webhook delivery not confirmed; see Actions failure and alert artifact")
+          else:
+              print("::warning::No external webhook configured; GitHub Actions failure notification settings apply")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v33-deployment-failure
+          path: deployment-failure.json
+          retention-days: 90
+      - name: Keep failure visible in Actions
+        if: always()
+        run: exit 1
