@@ -9,10 +9,10 @@ class ReviewedWicsTests(unittest.TestCase):
         old = [{"ticker":"012330","wics":{"code":"G251010","name":"자동차부품"},"raw":{"value":1}},
                {"ticker":"000270","wics":{"code":"G251020","name":"자동차"}}]
         new = apply_overrides(old)
-        self.assertEqual(new[:-1], old)
-        self.assertEqual(new[-1]["ticker"], "025540")
-        self.assertEqual(new[-1]["wics"]["code"], "G251010")
-        self.assertEqual(new[-1]["wics"]["name"], "자동차부품")
+        self.assertEqual(new[:-2], old)
+        self.assertEqual(next(r for r in new if r["ticker"]=="025540")["ticker"], "025540")
+        self.assertEqual(next(r for r in new if r["ticker"]=="025540")["wics"]["code"], "G251010")
+        self.assertEqual(next(r for r in new if r["ticker"]=="025540")["wics"]["name"], "자동차부품")
         self.assertEqual(apply_overrides(new), new)
         self.assertEqual(len(old), 2)
     def test_existing_row_preserves_nonsector_evidence(self):
@@ -23,13 +23,13 @@ class ReviewedWicsTests(unittest.TestCase):
         self.assertEqual(old[0]["wics"]["code"], "old")
     def test_canonical_spacing_is_preserved(self):
         new = apply_overrides([{"ticker":"012330","wics":{"code":"G251010","label":"자동차 부품"}}])
-        self.assertEqual(new[-1]["wics"]["name"],"자동차 부품")
+        self.assertEqual(next(r for r in new if r["ticker"]=="025540")["wics"]["name"],"자동차 부품")
     def test_provider_label_alias(self):
         old = [{"ticker":"005850","wics":{"code":"G251010","label":"자동차 부품 및 장비"}}]
         new = apply_overrides(old)
         self.assertEqual(new[0],old[0])
-        self.assertEqual(new[-1]["wics"]["name"],"자동차 부품 및 장비")
-        self.assertEqual(new[-1]["wics"]["code"],"G251010")
+        self.assertEqual(next(r for r in new if r["ticker"]=="025540")["wics"]["name"],"자동차 부품 및 장비")
+        self.assertEqual(next(r for r in new if r["ticker"]=="025540")["wics"]["code"],"G251010")
     def test_duplicate_rejected(self):
         with self.assertRaises(AssertionError):
             apply_overrides([{"ticker":"025540"},{"ticker":"025540"}])

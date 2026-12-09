@@ -80,6 +80,23 @@ def resolve_reviewed_common(ticker, corp, market_name, master_record):
     """Dated reviewed public issuer evidence; not a blanket exclusion waiver."""
     m=master_record.get("master") or {}
     r=master_record.get("market_record") or {}
+    # KSIC 64992 includes non-financial holding companies. 003030 is a
+    # steel group, not a regulated bank/insurer/securities holding company.
+    if ticker=="003030":
+        if not (corp=="00124197" and master_record.get("status")=="master_received"
+                and m.get("ticker")==ticker and m.get("market")==r.get("market")=="KOSPI"
+                and m.get("share_type")=="보통주" and r.get("ticker")==ticker
+                and r.get("name")==market_name
+                and _norm_issuer_name(market_name)=="세아제강지주"
+                and _norm_issuer_name(m.get("short_name"))=="세아제강지주"):
+            return None
+        return {"financial_model":None,"industry_code":"64992","corp_code":corp,
+                "source":"KRX issuer disclosure and consolidated steel operations; non-financial holding group",
+                "source_refs":["https://kind.krx.co.kr/external/2026/03/16/000110/20260316000353/11011.htm",
+                "https://navercomp.wisereport.co.kr/v2/company/c1070001.aspx?cmp_cd=003030",
+                "https://stockinside.co.kr/stocks/003030/",
+                "https://bizno.dima.tools/bizno/1068160926"],
+                "retrieved_at":datetime.now(timezone(timedelta(hours=9))).isoformat()}
     names={"한국단자","한국단자공업"}
     if not (ticker=="025540" and corp=="00157070" and
             master_record.get("status")=="master_received" and
