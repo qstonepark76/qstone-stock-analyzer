@@ -1,7 +1,7 @@
 """Fresh direct DART annual source intake, preserving approved definitions.
 Current KOSPI raw top300 before final exclusions; no historical rank inference.
 """
-import json,time,re
+import json,time,re,os
 from pathlib import Path
 from datetime import date,datetime,timezone,timedelta
 from collections import Counter
@@ -136,12 +136,15 @@ def main():
         for scope in ("CFS","OFS"):
             try:
                 raw=None;cache_file=prior_root/(t+".json");reused=False
-                if resume and cache_file.exists():
-                    cached=read(cache_file)
+                recent=Path("incremental-integrated/audit-fresh-dart/raw")/(t+".json")
+                archive_run=46780703647
+                for candidate,source_run in ((recent,os.getenv("QSTONE_PRIOR_INTEGRATED_RUN")),(cache_file,46780703647)):
+                    if not candidate.exists() or not source_run or (candidate==cache_file and not resume):continue
+                    cached=read(candidate)
                     if isinstance(cached,list) and cached and source_check(cached,year,scope) and all(str(x.get("corp_code") or "")==corp for x in cached):
                         refs={str(x.get("rcept_no") or "") for x in cached};pub=receipt_day(next(iter(refs))) if len(refs)==1 else None
                         if pub and date(year,12,31)<=pub<=cutoff:
-                            raw=cached;reused=True;counts["resumed_raw"]+=1
+                            raw=cached;reused=True;archive_run=int(source_run);counts["resumed_raw"]+=1;break
                 if raw is None:
                     h=session.get("https://opendart.fss.or.kr/api/fnlttSinglAcntAll.json",params={"crtfc_key":DART_KEY,"corp_code":corp,"bsns_year":year,"reprt_code":"11011","fs_div":scope},timeout=(5,20),allow_redirects=False);counts["requests"]+=1
                     if h.status_code in (401,403,429):stop=True;break
@@ -160,7 +163,7 @@ def main():
                 def put(k,v,basis,metric,lower=False,market_dependent=False):
                     if not finite(v):return
                     # Capture actual disclosure date separately from live retrieval.
-                    rec["metrics"][k]={"value":v,"basis":str(year)+"|"+scope+"|"+basis,"metric_id":metric,"lower_better":lower,"asof":cutoff.isoformat() if market_dependent else f"{year}-12-31","available_on":cutoff.isoformat() if market_dependent else published.isoformat(),"source_ref":"OpenDART receipt "+ref,"validated_at":datetime.now(timezone(timedelta(hours=9))).isoformat(),"source_archive_run":46780703647 if reused else None,"verified":True}
+                    rec["metrics"][k]={"value":v,"basis":str(year)+"|"+scope+"|"+basis,"metric_id":metric,"lower_better":lower,"asof":cutoff.isoformat() if market_dependent else f"{year}-12-31","available_on":cutoff.isoformat() if market_dependent else published.isoformat(),"source_ref":"OpenDART receipt "+ref,"validated_at":datetime.now(timezone(timedelta(hours=9))).isoformat(),"source_archive_run":archive_run if reused else None,"verified":True}
                 for factor,items in mappings.items():
                     for k,key in items.items():
                         # Valuation provider hierarchy and specialist stability are separately resolved.
