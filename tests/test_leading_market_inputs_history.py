@@ -24,9 +24,9 @@ class KISChartHistoryTests(unittest.TestCase):
             {"date": "20261203", "close": 103.0},
         ])
         self.assertEqual(result["flow"], [
-            {"date": "20261201", "foreign_net_buy_qty": 10.0, "institution_net_buy_qty": -3.0},
-            {"date": "20261202", "foreign_net_buy_qty": -5.0, "institution_net_buy_qty": 2.0},
-            {"date": "20261203", "foreign_net_buy_qty": 7.0, "institution_net_buy_qty": 4.0},
+            {"date": "20261201", "foreign_net_buy_qty": 10.0, "institution_net_buy_qty": -3.0, "volume": 1000.0},
+            {"date": "20261202", "foreign_net_buy_qty": -5.0, "institution_net_buy_qty": 2.0, "volume": 1200.0},
+            {"date": "20261203", "foreign_net_buy_qty": 7.0, "institution_net_buy_qty": 4.0, "volume": 1100.0},
         ])
 
     def test_missing_sessions_are_not_fabricated(self):
