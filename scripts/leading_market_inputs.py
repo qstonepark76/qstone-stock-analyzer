@@ -63,7 +63,7 @@ def chart_history_series(prices, flow, days):
     return {
         "price": [{"date": d, "close": prices[d][0]} for d in days if d in prices],
         "flow": [
-            {"date": d, "foreign_net_buy_qty": flow[d][0], "institution_net_buy_qty": flow[d][1]}
+            {"date": d, "foreign_net_buy_qty": flow[d][0], "institution_net_buy_qty": flow[d][1], "volume": flow[d][2]}
             for d in days if d in flow
         ],
     }
@@ -75,10 +75,10 @@ def main():
     p.add_argument("--limit",type=int,default=300)
     p.add_argument("--direct-source",action="store_true",help="Use KIS values without independent KRX cross-check")
     p.add_argument("--tickers-file",type=Path,help="Optional JSON list of selected tickers for gap recovery")
+    p.add_argument("--reuse-from",type=Path,help="Reuse an earlier KIS market.json and request only missing sessions")
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     root=a.data
     asof=read(root/"latest.json")["as_of"];stamp=asof.replace("-","")
-    # Require exact KRX session dates, rather than count returned rows.
     days=sorted(p.stem for p in (root/"history").glob("*.json") if len(p.stem)==8 and p.stem.isdigit() and p.stem<=stamp)[-61:]
     if len(days)<61 or days[-1]!=stamp:raise ValueError("Missing 61-session calendar")
     market=read(root/"history"/(stamp+".json"))
@@ -87,6 +87,11 @@ def main():
         wanted=set(read(a.tickers_file));stocks=[r for r in stocks if r["ticker"] in wanted]
     volumes={d:{r["ticker"]:r.get("volume") for r in read(root/"history"/(d+".json"))} for d in days}
     index={d:read(root/"index_history"/(d+".json")).get("close") for d in days if (root/"index_history"/(d+".json")).exists()}
+    prior={}
+    if a.reuse_from and a.reuse_from.exists():
+        cached=read(a.reuse_from)
+        if cached.get("asof","")<asof:
+            prior=cached.get("records",{})
     key=os.getenv("KIS_APP_KEY","").strip();secret=os.getenv("KIS_APP_SECRET","").strip()
     if not key or not secret:raise RuntimeError("KIS credentials missing")
     token=kis_access_token(key,secret)
@@ -99,42 +104,68 @@ def main():
             return ([rows] if isinstance(rows,dict) else rows),None
         except Exception as e:return [],type(e).__name__
         finally:time.sleep(.7)
-    results={}
+    results={};reused_prices=0;reused_flows=0;flow_bootstrap=0
     for i,s in enumerate(stocks[:a.limit],1):
         t=s["ticker"];common={"FID_COND_MRKT_DIV_CODE":"J","FID_INPUT_ISCD":t}
-        flow={};errors=[]
-        # Date-based pagination, bounded to 4 calls; duplicates/conflicts withheld.
-        allrows=[];end=stamp
-        for page in range(4):
-            r,e=call("investor-trade-by-stock-daily","FHPTJ04160001",dict(common,FID_INPUT_DATE_1=end,FID_ORG_ADJ_PRC="",FID_ETC_CLS_CODE=""))
-            if e:errors.append(e);break
-            allrows.extend(r)
-            valid=[str(x.get("stck_bsop_date","")) for x in r if str(x.get("stck_bsop_date","")).isdigit() and len(str(x.get("stck_bsop_date","")))==8 and str(x.get("stck_bsop_date",""))<=end]
-            if not valid:break
-            oldest=min(valid)
-            if oldest<=days[-60]:break
-            end=(date.fromisoformat(oldest[:4]+"-"+oldest[4:6]+"-"+oldest[6:])-timedelta(days=1)).strftime("%Y%m%d")
-        flow=session_rows(allrows,("frgn_ntby_qty","orgn_ntby_qty","acml_vol"),set(days))
-        # Reconcile trading volume against KRX for the same sessions. Missing
-        # or inconsistent sessions never produce an exact-window flow metric.
-        if not a.direct_source:
-            flow={d:v for d,v in flow.items() if finite(volumes[d].get(t)) and v[2]==volumes[d][t]}
-        raw,e=call("inquire-daily-itemchartprice","FHKST03010100",dict(common,FID_INPUT_DATE_1=days[0],FID_INPUT_DATE_2=stamp,FID_PERIOD_DIV_CODE="D",FID_ORG_ADJ_PRC="0"))
-        if e:errors.append(e)
-        prices=session_rows(raw,("stck_clpr",),set(days))
+        cached=prior.get(t,{})
+        old_history=cached.get("history",{})
+        old_prices={str(x.get("date")):(float(x["close"]),) for x in old_history.get("price",[]) if x.get("date") and finite(x.get("close"))}
+        old_flows={}
+        volume_complete=True
+        for x in old_history.get("flow",[]):
+            d=str(x.get("date",""))
+            if not d or not finite(x.get("foreign_net_buy_qty")) or not finite(x.get("institution_net_buy_qty")):
+                continue
+            if not finite(x.get("volume")) or x.get("volume")<=0:
+                volume_complete=False
+                continue
+            old_flows[d]=(float(x["foreign_net_buy_qty"]),float(x["institution_net_buy_qty"]),float(x["volume"]))
+        prices={d:v for d,v in old_prices.items() if d in set(days)}
+        flow={d:v for d,v in old_flows.items() if d in set(days)}
+        reused_prices+=len(prices);reused_flows+=len(flow)
+        errors=[]
+        missing_flow=set(days)-set(flow)
+        # The legacy artifact lacks volume; bootstrap its flow history once so
+        # future daily caches can preserve the exact denominator and metrics.
+        if not volume_complete or len(flow)<60:
+            flow_bootstrap+=1
+            allrows=[];end=stamp
+            for page in range(4):
+                r,e=call("investor-trade-by-stock-daily","FHPTJ04160001",dict(common,FID_INPUT_DATE_1=end,FID_ORG_ADJ_PRC="",FID_ETC_CLS_CODE=""))
+                if e:errors.append(e);break
+                allrows.extend(r)
+                valid=[str(x.get("stck_bsop_date","")) for x in r if str(x.get("stck_bsop_date","")).isdigit() and len(str(x.get("stck_bsop_date","")))==8 and str(x.get("stck_bsop_date",""))<=end]
+                if not valid:break
+                oldest=min(valid)
+                if oldest<=days[-60]:break
+                end=(date.fromisoformat(oldest[:4]+"-"+oldest[4:6]+"-"+oldest[6:])-timedelta(days=1)).strftime("%Y%m%d")
+            fresh=session_rows(allrows,("frgn_ntby_qty","orgn_ntby_qty","acml_vol"),set(days))
+            if not a.direct_source:
+                fresh={d:v for d,v in fresh.items() if finite(volumes[d].get(t)) and v[2]==volumes[d][t]}
+            flow=fresh
+        elif missing_flow:
+            r,e=call("investor-trade-by-stock-daily","FHPTJ04160001",dict(common,FID_INPUT_DATE_1=stamp,FID_ORG_ADJ_PRC="",FID_ETC_CLS_CODE=""))
+            if e:errors.append(e)
+            fresh=session_rows(r,("frgn_ntby_qty","orgn_ntby_qty","acml_vol"),missing_flow)
+            if not a.direct_source:
+                fresh={d:v for d,v in fresh.items() if finite(volumes[d].get(t)) and v[2]==volumes[d][t]}
+            flow.update(fresh)
+        missing_price=set(days)-set(prices)
+        if missing_price:
+            first=min(missing_price)
+            raw,e=call("inquire-daily-itemchartprice","FHKST03010100",dict(common,FID_INPUT_DATE_1=first,FID_INPUT_DATE_2=stamp,FID_PERIOD_DIV_CODE="D",FID_ORG_ADJ_PRC="0"))
+            if e:errors.append(e)
+            prices.update(session_rows(raw,("stck_clpr",),missing_price))
         pm=price_metrics(prices,days,s.get("close"),index,direct=a.direct_source)
         fm=flow_metrics(flow,days)
         history=chart_history_series(prices,flow,days)
-        results[t]={
-            "flow":fm,"price":pm,"flow_sessions":len(flow),"price_sessions":len(prices),
-            "history":history,
-            "errors":errors
-        }
+        results[t]={"flow":fm,"price":pm,"flow_sessions":len(flow),"price_sessions":len(prices),"history":history,"errors":errors}
         if i%25==0:print("MARKET AUDIT",i,"/",a.limit,flush=True)
     payload={"asof":asof,"basis":"KIS exact trading sessions; adjusted price FID_ORG_ADJ_PRC=0; KOSPI benchmark; direct source without cross-check" if a.direct_source else "KIS exact KRX sessions; adjusted price FID_ORG_ADJ_PRC=0; KRX close reconciliation; KOSPI benchmark","records":results}
     (a.out/"market.json").write_text(json.dumps(payload,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     keys={k for r in results.values() for k in [*r["flow"],*r["price"]]}
-    summary={"asof":asof,"count":len(results),"coverage":{k:sum(k in r["flow"] or k in r["price"] for r in results.values()) for k in sorted(keys)}}
+    summary={"asof":asof,"count":len(results),"coverage":{k:sum(k in r["flow"] or k in r["price"] for r in results.values()) for k in sorted(keys)},"reused_price_rows":reused_prices,"reused_flow_rows":reused_flows,"flow_bootstrap_tickers":flow_bootstrap}
     (a.out/"summary.json").write_text(json.dumps(summary,ensure_ascii=False),encoding="utf-8")
     print("LEADING MARKET SUMMARY",json.dumps(summary),flush=True)
+
 if __name__=="__main__":main()
