@@ -350,6 +350,21 @@ jobs:
             audit-unified-engine/
             audit-fresh-dart/
           retention-days: 30
+      - name: Check whether recovery is needed after current-session scoring
+        id: recovery_gate
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path("audit-unified-engine/summary.json")
+          s=json.loads(p.read_text(encoding="utf-8"))
+          coverage=s.get("actual_coverage",{})
+          families=("base","leading","combined")
+          values={k:coverage.get(k) for k in families}
+          passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_recovery="+str(not passed).lower(),file=f)
+          print("RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_recovery":not passed},ensure_ascii=False))
+          PY
       - uses: actions/download-artifact@v4
         with:
           name: leading-direct-fundamental-score-evidence
@@ -379,21 +394,6 @@ jobs:
           passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_base_recovery="+str(not passed).lower(),file=f)
           print("ARCHIVE-ONLY RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_base_recovery":not passed},ensure_ascii=False))
-          PY
-      - name: Check whether recovery is needed after current-session scoring
-        id: recovery_gate
-        run: |
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          p=Path("audit-unified-engine/summary.json")
-          s=json.loads(p.read_text(encoding="utf-8"))
-          coverage=s.get("actual_coverage",{})
-          families=("base","leading","combined")
-          values={k:coverage.get(k) for k in families}
-          passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_recovery="+str(not passed).lower(),file=f)
-          print("RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_recovery":not passed},ensure_ascii=False))
           PY
       - name: Recover remaining base score gaps under the original hierarchy
         if: steps.recovery_gate.outputs.needs_recovery == 'true' && steps.archive_probe.outputs.needs_base_recovery == 'true'
