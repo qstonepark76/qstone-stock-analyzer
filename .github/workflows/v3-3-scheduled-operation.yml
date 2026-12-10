@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1bd639f4ce33d7a8b6f5e0adebbed0961a2a1f08
+          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -165,7 +165,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1bd639f4ce33d7a8b6f5e0adebbed0961a2a1f08
+          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -216,7 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1bd639f4ce33d7a8b6f5e0adebbed0961a2a1f08
+          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -361,7 +361,7 @@ jobs:
           coverage=s.get("actual_coverage",{})
           families=("base","leading","combined")
           values={k:coverage.get(k) for k in families}
-          passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
+          passed=all(isinstance(values[k],(int,float)) and values[k]>90 for k in families)
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_recovery="+str(not passed).lower(),file=f)
           print("RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_recovery":not passed},ensure_ascii=False))
           PY
@@ -391,7 +391,7 @@ jobs:
           coverage=s.get("actual_coverage",{})
           families=("base","leading","combined")
           values={k:coverage.get(k) for k in families}
-          passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
+          passed=all(isinstance(values[k],(int,float)) and values[k]>90 for k in families)
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_base_recovery="+str(not passed).lower(),file=f)
           print("ARCHIVE-ONLY RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_base_recovery":not passed},ensure_ascii=False))
           PY
@@ -475,7 +475,7 @@ jobs:
           coverage=s.get("actual_coverage",{})
           families=("base","leading","combined")
           values={k:coverage.get(k) for k in families}
-          passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
+          passed=all(isinstance(values[k],(int,float)) and values[k]>90 for k in families)
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_six_recovery="+str(not passed).lower(),file=f)
           print("POST-ARCHIVE RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_six_recovery":not passed},ensure_ascii=False))
           PY
@@ -517,6 +517,19 @@ jobs:
           PY
       - name: Audit final scores, identities, evidence and rank eligibility
         run: python -u scripts/v33_latest_integrated_gate.py
+      - name: Enforce strictly-over-90 required coverage before certification
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          s=json.loads(Path("audit-unified-six/summary.json").read_text(encoding="utf-8"))
+          coverage=s.get("actual_coverage",{})
+          families=("base","leading","combined")
+          values={k:coverage.get(k) for k in families}
+          passed=all(isinstance(values[k],(int,float)) and values[k]>90 for k in families)
+          print("RELEASE COVERAGE GATE",json.dumps({"coverage":values,"strict_over_90":passed},ensure_ascii=False))
+          assert passed, "Each required coverage family must be strictly above 90%"
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -539,7 +552,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1bd639f4ce33d7a8b6f5e0adebbed0961a2a1f08
+          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -695,7 +708,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 036810205e96723994a225df2c7cb0267b9372d0
+          ref: 14b37b2c5836299a2c77eed18e608835316a2be8
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -707,7 +720,7 @@ jobs:
         run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: 1bd639f4ce33d7a8b6f5e0adebbed0961a2a1f08
+          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
           path: certified-upstream
           persist-credentials: false
       - uses: actions/download-artifact@v4
