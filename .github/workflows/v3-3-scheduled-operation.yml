@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b6eed3683966ed32fa6f1d90951b229fd6b8436f
+          ref: 9340515f2e4cf3e952d3565d148c0d4c1ce1f4c3
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -77,6 +77,34 @@ jobs:
           ref: v33-public-site
           path: prior-public
           persist-credentials: false
+      - name: Find the last published KIS cache artifact
+        id: prior_kis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,os,urllib.request
+          from pathlib import Path
+          manifest=json.loads(Path("prior-public/manifest.json").read_text())
+          run_id=str(manifest.get("validated_run") or "")
+          found=""
+          if run_id.isdigit():
+              url=f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}/artifacts?per_page=100"
+              req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json"})
+              try:
+                  artifacts=json.load(urllib.request.urlopen(req,timeout=20)).get("artifacts",[])
+                  if any(x.get("name")=="stage7-refreshed-market-input" and not x.get("expired") for x in artifacts):found=run_id
+              except Exception as e:print("Published KIS cache unavailable; full collection will bootstrap:",type(e).__name__)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("run_id="+found,file=f)
+          print("PUBLISHED KIS CACHE RUN",found or "none")
+          PY
+      - uses: actions/download-artifact@v4
+        if: steps.prior_kis.outputs.run_id != ''
+        with:
+          name: stage7-refreshed-market-input
+          run-id: ${{ steps.prior_kis.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: prior-kis
       - name: Confirm actual new KRX trading session
         id: session
         env:
@@ -114,7 +142,12 @@ jobs:
         env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source
+        run: |
+          reuse_args=()
+          if test -f prior-kis/audit-fresh-kis/market.json; then
+            reuse_args+=(--reuse-from prior-kis/audit-fresh-kis/market.json)
+          fi
+          python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source "${reuse_args[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -132,7 +165,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b6eed3683966ed32fa6f1d90951b229fd6b8436f
+          ref: 9340515f2e4cf3e952d3565d148c0d4c1ce1f4c3
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -183,7 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b6eed3683966ed32fa6f1d90951b229fd6b8436f
+          ref: 9340515f2e4cf3e952d3565d148c0d4c1ce1f4c3
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -391,7 +424,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b6eed3683966ed32fa6f1d90951b229fd6b8436f
+          ref: 9340515f2e4cf3e952d3565d148c0d4c1ce1f4c3
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -559,7 +592,7 @@ jobs:
         run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: b6eed3683966ed32fa6f1d90951b229fd6b8436f
+          ref: 9340515f2e4cf3e952d3565d148c0d4c1ce1f4c3
           path: certified-upstream
           persist-credentials: false
       - uses: actions/download-artifact@v4
