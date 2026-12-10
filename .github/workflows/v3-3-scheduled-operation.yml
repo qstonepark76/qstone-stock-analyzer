@@ -12,9 +12,9 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '0 23 * * 0-4' # 08:00 KST; collect the prior trading session
-    - cron: '30 23 * * 0-4' # 08:30 KST retry; unchanged sessions skip
-    - cron: '0 0 * * 1-5' # 09:00 KST retry; unchanged sessions skip
+    - cron: '0 22 * * 0-4' # 07:00 KST; collect the prior trading session
+    - cron: '20 22 * * 0-4' # 07:20 KST retry; unchanged sessions skip
+    - cron: '40 22 * * 0-4' # 07:40 KST retry; unchanged sessions skip
 permissions:
   contents: read
   actions: read
@@ -874,6 +874,14 @@ jobs:
           assert d["production_published"] is False
           (p/"stage11-status.json").write_text(json.dumps({"stage11_integrated":True,"stage12_browser_review":"deferred_by_user_scope","stage13_deployment":False,"asof":d["market_asof"],"record_count":d["count"],"actual_coverage":d["actual"]},ensure_ascii=False,indent=2))
           PY
+      - name: Check out the current evaluation history script
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: workflow-source
+          sparse-checkout: scripts/v33_release_history.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Restore published evaluation history
         uses: actions/checkout@v4
         with:
@@ -884,7 +892,7 @@ jobs:
         run: |
           cp design05-review/v33-dashboard.html design05-review/index.html
           cp prior-public/data/v33-evaluation-history.json design05-review/data/
-          python scripts/v33_release_history.py --dashboard design05-review/data/v33-dashboard.json --out design05-review/data/v33-evaluation-history.json
+          python workflow-source/scripts/v33_release_history.py --dashboard design05-review/data/v33-dashboard.json --out design05-review/data/v33-evaluation-history.json
           python - <<'PY'
           import json
           from pathlib import Path
