@@ -82,7 +82,13 @@ def main():
     formula_differences=prior.get("formula_counts",{}).get("formula_difference",0)
     stage5=not remaining and formula_differences==0
     unresolved_exclusions=prior.get("unresolved_exclusions",[])
-    stage6=stage5 and rank_contract and not identity and not unresolved_exclusions and same_market
+    coverage=prior.get("actual_coverage",{})
+    coverage_families=("base","leading","combined")
+    required_coverage_pass=all(
+        isinstance(coverage.get(f),(int,float)) and coverage[f]>90
+        for f in coverage_families
+    )
+    stage6=stage5 and rank_contract and not identity and not unresolved_exclusions and same_market and required_coverage_pass
 
     blockers=[]
     if remaining:
@@ -95,6 +101,8 @@ def main():
         blockers.append("ranking_contract_not_passed")
     if not same_market:
         blockers.append("latest_market_snapshot_not_current_or_not_identical")
+    if not required_coverage_pass:
+        blockers.append("required_coverage_not_strictly_over_90")
 
     reasons=Counter(x["reason"] for x in remaining)
     waived_reasons=Counter(x["reason"] for x in waived)
@@ -113,6 +121,7 @@ def main():
         "same_session_market_identity":same_market,
         "universe":len(rows),
         "actual_coverage":prior["actual_coverage"],
+        "required_coverage_pass":required_coverage_pass,
         "actual_complete":prior["actual_complete"],
         "candidate_count_without_listed_slot_issues":review_counts,
         "resolved_count":len(waived),
@@ -135,7 +144,7 @@ def main():
         "objective_error_count":len(remaining),
         "formula_difference_count":formula_differences,
         "blockers":blockers,
-        "note":"External source data is accepted by default. Only objective data/score errors, issuer identity issues, unresolved common-stock exclusions, ranking-contract failure or a stale/mismatched market snapshot block release. Provider, publication-time, peer and fallback verification are not release requirements.",
+        "note":"Each actual_coverage family (base, leading, combined) must be strictly above 90 for release. External source data is accepted by default; provider, publication-time, peer and fallback verification are not release requirements.",
     }
     write(OUT/"resolved.json",waived)
     write(OUT/"remaining.json",remaining)
