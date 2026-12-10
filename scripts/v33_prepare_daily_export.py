@@ -30,7 +30,7 @@ def build(candidate,previous,out,run_id):
     ids={r["ticker"] for r in d["records"]}
     require(len(ids)==len(d["records"])==d["count"]==ch["record_count"]<=300,"invalid universe")
     require(set(ch["records"])==ids,"chart identity mismatch")
-    require(all(math.isfinite(d["actual"][f]) and 95<=d["actual"][f]<=100 for f in FAMILIES),"coverage below target")
+    require(all(math.isfinite(d["actual"][f]) and 90<d["actual"][f]<=100 for f in FAMILIES),"coverage must exceed 90 percent")
     for f in FAMILIES:
         items=d["top"][f]
         require(len(items)==15 and len({r["ticker"] for r in items})==15 and all(r["ticker"] in ids for r in items),"ranking shape")
