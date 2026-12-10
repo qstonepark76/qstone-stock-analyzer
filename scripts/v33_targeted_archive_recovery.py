@@ -44,6 +44,20 @@ def main():
         wrows=[r for r in wrows if r["ticker"]!=t]
         wrows.append({"ticker":t,"name":by[t]["name"],"wics":wics[t],"source_ref":sector_source})
         write(wpath,wrows)
+    # User-reviewed classification: 003030 세아제강지주 is WICS steel.
+    # Keep the explicit issuer-name check so this cannot drift to another listing.
+    steel_ticker="003030"
+    if steel_ticker in by:
+        assert by[steel_ticker]["name"]=="세아제강지주"
+        steel_code="151050"
+        steel_label="철강"
+        current=by[steel_ticker].get("wics_code")
+        assert current in (None,steel_code), (steel_ticker,current)
+        by[steel_ticker]["wics_code"]=steel_code
+        wics[steel_ticker]={"code":steel_code,"label":steel_label,"source_ref":"https://navercomp.wisereport.co.kr/v2/company/c1070001.aspx?cmp_cd=003030"}
+        wrows=[r for r in wrows if r.get("ticker")!=steel_ticker]
+        wrows.append({"ticker":steel_ticker,"name":by[steel_ticker]["name"],"wics":wics[steel_ticker],"source_ref":wics[steel_ticker]["source_ref"]})
+        write(wpath,wrows)
     counts=Counter();filled_weight=0;additions=[]
     def add(r,k,e,pool,lower,level,minimum,source_run):
         nonlocal filled_weight
