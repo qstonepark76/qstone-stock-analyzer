@@ -369,7 +369,6 @@ jobs:
         if: steps.recovery_gate.outputs.needs_recovery == 'true'
         env:
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
-        if: steps.recovery_gate.outputs.needs_recovery == 'true'
         run: |
           python -u scripts/v33_unified_base_recovery.py
           cp -r audit-unified-base-recovery base
