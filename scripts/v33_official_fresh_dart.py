@@ -55,12 +55,17 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         or not code.isdigit()
     ):
         return None
-    model = financial_model_for(ticker, code)
+    # User-reviewed issuer classification (2026-12-10): 003030 is steel.
+    # Apply only after the exact listed common-stock and legal-entity checks above.
+    reviewed_steel_issuer = ticker == "003030"
+    model = None if reviewed_steel_issuer else financial_model_for(ticker, code)
     if model == "financial_unclassified":
         return None
     return {
         "financial_model": model,
         "industry_code": code,
+        "industry_classification": "steel" if reviewed_steel_issuer else ("financial" if model else "general_company"),
+        "classification_basis": "user_reviewed_steel_sector" if reviewed_steel_issuer else "DART industry code",
         "source": "DART company.json + KRX security master",
         "corp_code": corp,
         "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat(),
