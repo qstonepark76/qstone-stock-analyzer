@@ -424,8 +424,22 @@ jobs:
           name: stage7-archive-reuse
           path: base/archive_reuse.json
           retention-days: 30
+      - name: Recheck all required coverage after archive replay
+        id: six_gate
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          s=json.loads(Path("base/summary.json").read_text(encoding="utf-8"))
+          coverage=s.get("actual_coverage",{})
+          families=("base","leading","combined")
+          values={k:coverage.get(k) for k in families}
+          passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_six_recovery="+str(not passed).lower(),file=f)
+          print("POST-ARCHIVE RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_six_recovery":not passed},ensure_ascii=False))
+          PY
       - name: Apply approved six recovery lanes and recalculate full scores
-        if: steps.recovery_gate.outputs.needs_recovery == 'true'
+        if: steps.six_gate.outputs.needs_six_recovery == 'true'
         env:
           QSTONE_SIX_LANE: all
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
@@ -433,7 +447,7 @@ jobs:
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
         run: python -u scripts/v33_unified_six_recovery.py
       - name: Keep the passing integrated ledger without repeating six recovery lanes
-        if: steps.recovery_gate.outputs.needs_recovery == 'false'
+        if: steps.six_gate.outputs.needs_six_recovery == 'false'
         run: |
           mkdir -p audit-unified-six
           cp base/records.json audit-unified-six/records.json
