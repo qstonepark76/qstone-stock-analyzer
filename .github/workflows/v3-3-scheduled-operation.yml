@@ -350,6 +350,36 @@ jobs:
             audit-unified-engine/
             audit-fresh-dart/
           retention-days: 30
+      - uses: actions/download-artifact@v4
+        with:
+          name: leading-direct-fundamental-score-evidence
+          run-id: 47534527898
+          github-token: ${{ github.token }}
+          path: naver-fundamentals
+      - name: Stage current scores for the archive-only coverage check
+        if: steps.recovery_gate.outputs.needs_recovery == 'true'
+        run: |
+          mkdir -p base
+          cp prior-four/audit-unified-engine/records.json base/records.json
+          cp prior-four/audit-unified-engine/summary.json base/summary.json
+      - name: Reuse approved archive evidence before live base recovery
+        if: steps.recovery_gate.outputs.needs_recovery == 'true'
+        run: python -u scripts/v33_archive_reuse.py
+      - name: Check whether live base recovery is still needed after archive replay
+        id: archive_probe
+        if: steps.recovery_gate.outputs.needs_recovery == 'true'
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          s=json.loads(Path("base/summary.json").read_text(encoding="utf-8"))
+          coverage=s.get("actual_coverage",{})
+          families=("base","leading","combined")
+          values={k:coverage.get(k) for k in families}
+          passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_base_recovery="+str(not passed).lower(),file=f)
+          print("ARCHIVE-ONLY RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_base_recovery":not passed},ensure_ascii=False))
+          PY
       - name: Check whether recovery is needed after current-session scoring
         id: recovery_gate
         run: |
@@ -366,12 +396,29 @@ jobs:
           print("RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_recovery":not passed},ensure_ascii=False))
           PY
       - name: Recover remaining base score gaps under the original hierarchy
-        if: steps.recovery_gate.outputs.needs_recovery == 'true'
+        if: steps.recovery_gate.outputs.needs_recovery == 'true' && steps.archive_probe.outputs.needs_base_recovery == 'true'
         env:
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
         run: |
           python -u scripts/v33_unified_base_recovery.py
-          cp -r audit-unified-base-recovery base
+          cp audit-unified-base-recovery/records.json base/records.json
+          cp audit-unified-base-recovery/summary.json base/summary.json
+      - name: Preserve archive-passing scores without live base recovery
+        if: steps.recovery_gate.outputs.needs_recovery == 'true' && steps.archive_probe.outputs.needs_base_recovery == 'false'
+        run: |
+          mkdir -p audit-unified-base-recovery
+          cp base/records.json audit-unified-base-recovery/records.json
+          cp base/summary.json audit-unified-base-recovery/summary.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("audit-unified-base-recovery/summary.json")
+          s=json.loads(p.read_text(encoding="utf-8"))
+          s["threshold_recovery"]={"skipped":True,"reason":"archive replay brought base, leading, and combined coverage above 90%"}
+          p.write_text(json.dumps(s,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+          shutil_path=Path("base/summary.json")
+          shutil_path.write_text(p.read_text(encoding="utf-8"),encoding="utf-8")
+          PY
       - name: Preserve the passing current-session scores without rerunning gap recovery
         if: steps.recovery_gate.outputs.needs_recovery == 'false'
         run: |
@@ -396,17 +443,11 @@ jobs:
           name: stage7-refreshed-base
           path: audit-unified-base-recovery/
           retention-days: 30
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-direct-fundamental-score-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: naver-fundamentals
       - name: Check archive-reuse code on explicit full validation
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_archive_reuse.py -v
-      - name: Recompute existing archived observations and approved alternatives before new collection
-        if: steps.recovery_gate.outputs.needs_recovery == 'true'
+      - name: Recompute existing archived observations after live base recovery
+        if: steps.recovery_gate.outputs.needs_recovery == 'true' && steps.archive_probe.outputs.needs_base_recovery == 'true'
         run: python -u scripts/v33_archive_reuse.py
       - name: Record that archived-observation replay was skipped after the coverage gate
         if: steps.recovery_gate.outputs.needs_recovery == 'false'
