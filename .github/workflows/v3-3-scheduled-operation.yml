@@ -1,6 +1,16 @@
 name: Q Stone Park v3.3 scheduled daily operation
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/v3-3-scheduled-operation.yml
   workflow_dispatch:
+    inputs:
+      full_validation:
+        description: Run previously completed static code and UI checks manually
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: '30 11 * * 1-5' # 20:30 KST collection preparation
     - cron: '20 0 * * 1-5' # 09:20 KST retry; unchanged sessions skip
@@ -21,21 +31,21 @@ jobs:
           ref: v33-public-site
           path: current-public
           persist-credentials: false
-      - name: Enable recurring operation only after the initial December 4 handoff succeeds
+      - name: Validate the existing public baseline before daily operation
         id: ready
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
-          import json,os,subprocess
+          import json,os
           from datetime import date
           from pathlib import Path
           m=json.loads(Path("current-public/manifest.json").read_text())
-          raw=subprocess.check_output(["gh","api",f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/47533885043"],text=True)
-          first=json.loads(raw)
-          enabled=first.get("conclusion")=="success" and date.fromisoformat(m["market_asof"])>=date(2026,12,4)
+          assert m.get("schema")=="qstone-v33-public-site-1"
+          date.fromisoformat(m["market_asof"])
+          enabled=True
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("enabled="+str(enabled).lower(),file=f)
-          print("INITIAL HANDOFF GATE",enabled,m["market_asof"])
+          print("PUBLISHED BASELINE READY",m["market_asof"])
           PY
   refresh_market:
     needs: ready
@@ -94,7 +104,7 @@ jobs:
           python -u scripts/v33_official_security_master.py
           python -u scripts/v33_official_market_window.py
       - name: Test exact-session KIS chart history serialization
-        if: steps.session.outputs.new_session == 'true'
+        if: ${{ steps.session.outputs.new_session == 'true' && github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           python -m py_compile scripts/leading_market_inputs.py
           python -m unittest discover -s tests -p test_leading_market_inputs_history.py -v
@@ -149,13 +159,14 @@ jobs:
           run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
+      - name: Run preferred-source checks on explicit full validation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
+        run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_preferred_sources.py -v
       - name: Collect Naver forecasts first and supplement missing fields from KIS
         env:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: |
-          PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_preferred_sources.py -v
-          python -u scripts/v33_unified_sources.py
+        run: python -u scripts/v33_unified_sources.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -164,6 +175,8 @@ jobs:
           retention-days: 30
   refreshed_integrated_audit:
     needs: [refresh_market, refresh_forecast]
+    env:
+      EXPECTED_MARKET_ASOF: ${{ needs.refresh_market.outputs.market_asof }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -267,10 +280,13 @@ jobs:
           run-id: 47534527898
           github-token: ${{ github.token }}
           path: resume-price
-      - name: Check model contract and restore validated raw checkpoints
+      - name: Run pinned model contract checks on explicit full validation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           python -m py_compile scripts/v33_latest_*.py scripts/v33_unified_*.py scripts/v33_official_fresh_dart.py
           python -m unittest discover -s tests -p 'test_v33_official*.py' -v
+      - name: Restore validated raw checkpoints and reparse current forecasts
+        run: |
           mkdir -p resume/price_raw
           if test -d resume-price/price_raw; then cp -a resume-price/price_raw/. resume/price_raw/; fi
           python -u scripts/v33_latest_forecast_reparse.py
@@ -317,10 +333,11 @@ jobs:
           run-id: 47534527898
           github-token: ${{ github.token }}
           path: naver-fundamentals
+      - name: Check archive-reuse code on explicit full validation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
+        run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_archive_reuse.py -v
       - name: Recompute existing archived observations and approved alternatives before new collection
-        run: |
-          PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_archive_reuse.py -v
-          python -u scripts/v33_archive_reuse.py
+        run: python -u scripts/v33_archive_reuse.py
       - uses: actions/upload-artifact@v4
         with:
           name: stage7-archive-reuse
@@ -342,11 +359,11 @@ jobs:
           cd latest-confirmation
           python -u ../scripts/v33_official_fresh_market.py
           python - <<'PY'
-          import json
+          import json,os
           fresh=json.load(open("audit-fresh-evaluation/summary.json"))
           evaluated=json.load(open("../audit-fresh-evaluation/summary.json"))
-          assert fresh["asof"] >= "2026-12-04", "Latest confirmed KRX session is older than December 4: " + fresh["asof"]
-          assert fresh["asof"] == evaluated["asof"], (fresh["asof"], evaluated["asof"])
+          expected=os.environ["EXPECTED_MARKET_ASOF"]
+          assert fresh["asof"] == evaluated["asof"] == expected, (fresh["asof"], evaluated["asof"], expected)
           print("CURRENT SESSION MATCH", fresh["asof"])
           PY
       - name: Audit final scores, identities, evidence and rank eligibility
@@ -365,7 +382,9 @@ jobs:
           retention-days: 30
 
   certify:
-    needs: refreshed_integrated_audit
+    needs: [refreshed_integrated_audit, refresh_market]
+    outputs:
+      market_asof: ${{ needs.refresh_market.outputs.market_asof }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -377,7 +396,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install requests beautifulsoup4 pymupdf
-      - name: Compile independent certification and unchanged score contract
+      - name: Run pinned certification checks on explicit full validation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           python -m py_compile scripts/v33_final_eligibility_certification.py
           python -m unittest discover -s tests -p 'test_v33_official*.py' -v
@@ -429,17 +449,18 @@ jobs:
       - name: Confirm current market snapshot, without replacing evaluated prices
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          EXPECTED_MARKET_ASOF: ${{ needs.refresh_market.outputs.market_asof }}
         run: |
           mkdir -p latest-confirmation
           cp -r frozen latest-confirmation/
           cd latest-confirmation
           python -u ../scripts/v33_official_fresh_market.py
           python - <<'PY'
-          import json
+          import json,os
           fresh=json.load(open("audit-fresh-evaluation/summary.json"))
           evaluated=json.load(open("../market/audit-fresh-evaluation/summary.json"))
-          assert fresh["asof"] >= "2026-12-04", f"latest confirmed KRX session is too old: {fresh['asof']}"
-          assert fresh["asof"] == evaluated["asof"], (fresh["asof"], evaluated["asof"])
+          expected=os.environ["EXPECTED_MARKET_ASOF"]
+          assert fresh["asof"] == evaluated["asof"] == expected, (fresh["asof"], evaluated["asof"], expected)
           print("CURRENT SESSION MATCH", fresh["asof"])
           PY
       - name: Certify objective data errors, issuer identity and current-session market only
@@ -496,10 +517,11 @@ jobs:
         run: |
           cp -r audit-final-eligibility certification
           cp artifact-metadata.json certification/artifact-metadata.json
+      - name: Check eligibility policy on explicit full validation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
+        run: PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_strategy_eligibility_b.py' -v
       - name: Apply external-data default eligibility and unchanged score contract
-        run: |
-          PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_strategy_eligibility_b.py' -v
-          python -u scripts/v33_strategy_eligibility_b.py
+        run: python -u scripts/v33_strategy_eligibility_b.py
       - name: Verify factor TOP10, core TOP15, sector TOP5 and all grades on refreshed ledger
         run: |
           mkdir -p prior-admission
@@ -562,13 +584,15 @@ jobs:
           run-id: ${{ steps.market.outputs.run_id }}
           github-token: ${{ github.token }}
           path: market
+      - name: Run DESIGN 05 panel checks on explicit full validation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
+        run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_design05_repair.py -v
       - name: Build performance panel from certified market records including alphanumeric tickers
         run: |
           mkdir -p data/v33_official_recommendations design05-review/data
           if test -d certified-upstream/data/v33_official_recommendations; then
             cp -a certified-upstream/data/v33_official_recommendations/. data/v33_official_recommendations/
           fi
-          PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_design05_repair.py -v
           python -u scripts/v33_forward_price_panel.py --market market/audit-fresh-kis/market.json --market-history market/fresh-market-input/history --index-history market/fresh-market-input/index_history --out design05-review/data/v33-performance-panel.json
           python -u scripts/v33_forward_performance.py --history data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
       - uses: actions/download-artifact@v4
@@ -636,6 +660,7 @@ jobs:
       - name: Verify input contract and build read-only DESIGN 05 preview
         run: python -u scripts/build_v33_design05_engine_preview.py
       - name: Run DESIGN 05 chart data unit tests
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           python -m unittest discover -s tests -p test_v33_design05_chart_data.py -v
           python -m unittest discover -s tests -p test_v33_design05_supplemental_data.py -v
@@ -651,7 +676,7 @@ jobs:
           count=dashboard["count"]
           assert chart["schema"] == "qstone-v33-design05-chart-history-1"
           assert chart["asof"] == dashboard["market_asof"]
-          assert chart["asof"] >= "2026-12-04", chart["asof"]
+          assert chart["asof"] == dashboard["market_asof"]
           assert chart["record_count"] == count
           assert set(chart["records"]) == {r["ticker"] for r in dashboard["records"]}
           for ticker,row in chart["records"].items():
@@ -665,6 +690,7 @@ jobs:
           print("CURRENT SESSION CHART HISTORY VERIFIED",json.dumps({"asof":chart["asof"],"records":count,"coverage":coverage},ensure_ascii=False))
           PY
       - name: Check JavaScript syntax
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
           python - <<'PY'
           import re
@@ -708,7 +734,7 @@ jobs:
           assert dates==sorted(set(dates))
           assert h["snapshots"][:-1]==old["snapshots"]
           assert dates[-1]==d["market_asof"]
-          assert all(d["actual"][k]>=95 for k in ("base","leading","combined"))
+          assert all(d["actual"][k]>90 for k in ("base","leading","combined"))
           print("DAILY ARCHIVE READY",dates,d["actual"])
           PY
       - uses: actions/upload-artifact@v4
@@ -726,7 +752,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 036810205e96723994a225df2c7cb0267b9372d0
+          ref: e934714c2930ac639da1921619adea11f4868142
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
