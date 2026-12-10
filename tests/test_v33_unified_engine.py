@@ -1,12 +1,34 @@
 import unittest
 from collections import Counter
 from datetime import date
-from v33_unified_engine import static_archive,source_observation,put,apply_margin,comparable_pool,admit_curve
+from v33_unified_engine import static_archive,source_observation,put,apply_margin,comparable_pool,admit_curve,universe_policy_audit
 from v33_official_score_contract import aggregate,combine,rank_and_grade
 CUT=date(2026,12,1)
 def e(v,k="roe",obs="2025-12-31",pub="2026-03-20"):
     return source_observation(v,"exact|"+k,"source receipt",obs,pub,metric_id=k,lower_better=False)
 class UnifiedTests(unittest.TestCase):
+
+    def test_fixed_300_source_universe_does_not_pad_common_stock_count(self):
+        top=[{"ticker":f"{i:06d}"} for i in range(1,301)]
+        rows=[{"ticker":f"{i:06d}","share_type":"보통주"} for i in range(1,290)]
+        exclusions=[{"ticker":f"{i:06d}","reason":"non_common"} for i in range(290,301)]
+        result=universe_policy_audit(top,rows,exclusions)
+        self.assertEqual(result["policy"],"fixed_kospi_top300_no_expansion")
+        self.assertEqual(result["source_candidate_count"],300)
+        self.assertEqual(result["evaluated_common_stock_count"],289)
+        self.assertEqual(result["non_common_excluded_count"],11)
+        self.assertFalse(result["force_fill_to_300_common_stocks"])
+
+    def test_universe_policy_rejects_expansion_or_non_common_rows(self):
+        top=[{"ticker":f"{i:06d}"} for i in range(1,331)]
+        with self.assertRaises(ValueError):
+            universe_policy_audit(top,[],[{"ticker":x["ticker"],"reason":"excluded"} for x in top])
+        top=[{"ticker":f"{i:06d}"} for i in range(1,301)]
+        rows=[{"ticker":"000001","share_type":"구형우선주"}]
+        exclusions=[{"ticker":f"{i:06d}","reason":"non_common"} for i in range(2,301)]
+        with self.assertRaises(ValueError):
+            universe_policy_audit(top,rows,exclusions)
+
     def test_reuse_only_verified_dated(self):
         z=e(10)
         self.assertTrue(static_archive(z,CUT))

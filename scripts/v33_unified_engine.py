@@ -28,6 +28,29 @@ MARKET={"momentum_5d","momentum_20d","momentum_60d","volatility_20d","trading_va
 def day(s):
     try:return date.fromisoformat(str(s)[:10])
     except (ValueError,TypeError):return None
+def universe_policy_audit(top,rows,exclusions):
+    """Keep the approved KOSPI top-300 source universe fixed; never pad it."""
+    raw={str(x["ticker"]) for x in top}
+    evaluated={str(x["ticker"]) for x in rows}
+    excluded={str(x["ticker"]) for x in exclusions}
+    if len(top)!=300 or len(raw)!=300:
+        raise ValueError("approved source universe must remain exactly 300 unique candidates")
+    if evaluated & excluded or evaluated | excluded != raw:
+        raise ValueError("evaluated and excluded issuers must exactly partition the original 300")
+    if any(r.get("share_type")!="보통주" for r in rows):
+        raise ValueError("non-common security entered the evaluation universe")
+    reasons=Counter(x["reason"] for x in exclusions)
+    non_common=reasons.get("non_common",0)
+    return {
+        "policy":"fixed_kospi_top300_no_expansion",
+        "source_candidate_count":len(top),
+        "evaluated_common_stock_count":len(rows),
+        "excluded_count":len(exclusions),
+        "non_common_excluded_count":non_common,
+        "other_excluded_count":len(exclusions)-non_common,
+        "exclusions_by_reason":dict(reasons),
+        "force_fill_to_300_common_stocks":False,
+    }
 def put(row,k,e,cut,counts,replace=False):
     if not observed(e,cut):
         counts["invalid_observation|"+k]+=1;return False
@@ -136,7 +159,7 @@ def main():
         if reason:
             counts[reason]+=1;exclusions.append({"ticker":t,"name":m["name"],"reason":reason});continue
         seen_corp.add(a["corp_code"])
-        row={"ticker":t,"name":m["name"],"market_cap":m["market_cap"],"close":m.get("close"),"corp_code":a["corp_code"],"financial_model":a["financial_model"],"industry_code":a.get("industry_code"),"wics_code":wr.get(t,{}).get("wics",{}).get("code"),"approved_industrial_v3":True,"approved_special_v2":True,"staged_peer_policy":True,"outlook_zero_policy":True,"metrics":{},"alternatives":{}}
+        row={"ticker":t,"name":m["name"],"share_type":master[t]["master"]["share_type"],"market_cap":m["market_cap"],"close":m.get("close"),"corp_code":a["corp_code"],"financial_model":a["financial_model"],"industry_code":a.get("industry_code"),"wics_code":wr.get(t,{}).get("wics",{}).get("code"),"approved_industrial_v3":True,"approved_special_v2":True,"staged_peer_policy":True,"outlook_zero_policy":True,"metrics":{},"alternatives":{}}
         for k,e in a["metrics"].items():put(row,k,e,cut,counts)
         for k,e in o.get("metrics",{}).items():
             # No frozen scores; only explicitly timed verified static source observations.
@@ -171,7 +194,7 @@ def main():
                 if k not in z or not finite(e.get("value")) or e.get("date")!=stamp or not e.get("source_ref"):continue
                 if k in ("rating","upside","target_revision","op_forecast_growth"):
                     if k=="rating" and not 0<=e["value"]<=3:continue
-                    q=curve(k,e["value"])
+                    q=forecast_fraction(k,e["value"],"single_broker") if k=="op_forecast_growth" and e.get("source_kind")=="single_broker" else curve(k,e["value"])
                     if k=="upside" and e["value"]<=0 or k=="target_revision" and e["value"]==0:q=0
                 elif k in ("op_revision_30d","earnings_surprise"):
                     q=forecast_fraction(k,e["value"],"broker_consensus")
@@ -182,7 +205,7 @@ def main():
                 admit_curve(z[k],{**e,"asof":stamp,"available_on":stamp,"availability_basis":"provider dated source; publication timing still audited"},k,q,counts)
             if f=="leading":
                 e=src.get(t,{}).get("base",{}).get("target_revision")
-                if e and e.get("date")==stamp and finite(e.get("value")) and e.get("source_ref"):
+                if e and e.get("provider")!="KIS" and e.get("date")==stamp and finite(e.get("value")) and e.get("source_ref"):
                     admit_curve(z["target_consensus_monthly_revision"],{**e,"asof":stamp,"available_on":stamp},"target_consensus_monthly_revision",curve("target_revision_30d",e["value"]),counts)
                 e=industry.get(t)
                 if e:admit_curve(z["industry_earnings_revision"],{**e,"asof":stamp,"available_on":stamp},"industry_earnings_revision",forecast_fraction("industry_earnings_revision",e["value"],"broker_consensus"),counts)
@@ -202,7 +225,7 @@ def main():
                         admit_curve(z[k],e["evidence"],k,e["fraction"],counts)
                         if e.get("alternative_metric"):z[k]["alternative_metric"]=e["alternative_metric"]
             detail[f]=aggregate(z)
-        results.append({"ticker":t,"name":r["name"],"corp_code":r["corp_code"],"financial_model":r["financial_model"],"industry_code":r["industry_code"],"wics_code":r["wics_code"],"close":r["close"],**detail,"combined":combine(detail["base"],detail["leading"])})
+        results.append({"ticker":t,"name":r["name"],"share_type":r["share_type"],"corp_code":r["corp_code"],"financial_model":r["financial_model"],"industry_code":r["industry_code"],"wics_code":r["wics_code"],"close":r["close"],**detail,"combined":combine(detail["base"],detail["leading"])})
     assert len({r["corp_code"] for r in results})==len(results)
     slot=defaultdict(Counter);factor=defaultdict(Counter)
     for r in results:
@@ -216,7 +239,7 @@ def main():
     actual={f:mean(r[f]["coverage"] for r in results) for f in FAMILIES}
     policy={f:mean(r[f]["policy_coverage"] for r in results) for f in FAMILIES}
     eligible={f:len(rank_and_grade(results,f)) for f in FAMILIES}
-    summary={"model":"v3.3 B unified engine diagnostic","asof":stamp,"universe":len(results),"raw_universe":len(top),"excluded":exclusions,"actual_coverage":actual,"policy_coverage":policy,"previous_partial_coverage":before.get("coverage_on_known_classification_only"),"previous_partial_universe":before.get("known_classification_count"),"actual_complete":eligible,"counts":dict(counts),"slots":dict(slot),"factors":dict(factor),"official_ranking":False,"official_rank_count":0,"blocking":["final legal identity/exclusion review","complete approved source adapters including EV/EBITDA/PSR hierarchy, financial regulatory, earnings revision/persistence/price gap, turnover and industry price","publication timing and exact fallback/peer precedence validation","forward performance operational integration"],"note":"Raw-source recomputation only; partial integration never promoted. No frozen points copied."}
+    summary={"model":"v3.3 B unified engine diagnostic","asof":stamp,"universe":len(results),"raw_universe":len(top),"universe_policy":universe_policy_audit(top,results,exclusions),"excluded":exclusions,"actual_coverage":actual,"policy_coverage":policy,"previous_partial_coverage":before.get("coverage_on_known_classification_only"),"previous_partial_universe":before.get("known_classification_count"),"actual_complete":eligible,"counts":dict(counts),"slots":dict(slot),"factors":dict(factor),"official_ranking":False,"official_rank_count":0,"blocking":["final legal identity/exclusion review","complete approved source adapters including EV/EBITDA/PSR hierarchy, financial regulatory, earnings revision/persistence/price gap, turnover and industry price","publication timing and exact fallback/peer precedence validation","forward performance operational integration"],"note":"Raw-source recomputation only; partial integration never promoted. No frozen points copied."}
     write(OUT/"source_ledger.json",rows);write(OUT/"records.json",results);write(OUT/"summary.json",summary)
     print("B UNIFIED SUMMARY",json.dumps({k:v for k,v in summary.items() if k not in ("slots","factors","excluded")},ensure_ascii=False),flush=True)
     print("B FOUR INTEGRATED SLOTS",json.dumps({k:v for k,v in slot.items() if k in ("leading|turnover_growth","leading|industry_relative_return","leading|revision_price_gap","leading|target_consensus_monthly_revision")},ensure_ascii=False),flush=True)

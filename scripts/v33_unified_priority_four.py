@@ -87,6 +87,63 @@ def rating_pairs(rows,cut):
         x,y=next(iter(vs[a])),next(iter(vs[z]))
         out.append({"broker":b,"date":z.isoformat(),"prior_date":a.isoformat(),"prior_rating":x,"current_rating":y,"direction":"상향" if y>x else "하향" if y<x else "유지"})
     return out
+def staged_calendar(root,stamp,ids,counts,errors):
+    """Reuse the exact-session KRX archive, not the previous day's scores.
+    Only request missing daily turnover; reject inconsistent calendar/identity.
+    """
+    root=Path(root);meta=read(root/"calendar_audit.json");end=stamp.replace("-","")
+    days=sorted(p.stem for p in (root/"history").glob("*.json"))
+    if (meta.get("asof")!=stamp or meta.get("status")!="market_window_staged"
+        or meta.get("sessions")!=61 or len(days)!=61 or len(set(days))!=61
+        or meta.get("uncertain_dates") or meta.get("last")!=end
+        or days[-1]!=end or meta.get("first")!=days[0]):
+        raise ValueError("staged KRX calendar not exact")
+    index={};turn={};listed=set()
+    original={r["ticker"]:r for r in read("audit-fresh-evaluation/raw_market_top300.json")}
+    if len(original)!=300 or not ids<=set(original):raise ValueError("source universe mismatch")
+    for s in days:
+        d=date.fromisoformat(s[:4]+"-"+s[4:6]+"-"+s[6:])
+        if d.weekday()>=5 or d.isoformat()>stamp:raise ValueError("invalid staged session")
+        ip=root/"index_history"/(s+".json")
+        if ip.exists():
+            idx=read(ip)
+            if idx.get("date")==d.isoformat() and finite(idx.get("close")) and idx["close"]>0:index[s]=idx["close"]
+        if s not in index and s in (days[-21],days[-1]):
+            for attempt in range(3):
+                try:
+                    idx=get_krx_kospi_day(d);counts["krx_index_gap_requests"]+=1
+                    if idx.get("date")==d.isoformat() and finite(idx.get("close")) and idx["close"]>0:
+                        index[s]=idx["close"];break
+                except Exception as e:errors["krx_index_gap_"+type(e).__name__]+=1
+                time.sleep(.7*(attempt+1))
+        if s not in days[-25:]:continue
+        rows=read(root/"history"/(s+".json"))
+        by={r["ticker"]:r for r in rows}
+        if len(by)!=len(rows):raise ValueError("duplicate staged ticker")
+        vals={t:r["trading_value"] for t,r in by.items() if t in ids and finite(r.get("trading_value")) and r["trading_value"]>=0}
+        # The original current-session top300 artifact omitted ACC_TRDVAL.
+        # Retrieve only a day with absent fields, never replace observed values.
+        if len(vals)<len(ids) and (s==end or not vals):
+            for attempt in range(3):
+                try:
+                    raw=get_krx_day(d);counts["krx_turnover_gap_requests"]+=1
+                    exact=[r for r in raw if txt(r,"BAS_DD","basDd","date").replace("-","")==s]
+                    h=normalize(exact);hby={r["ticker"]:r for r in h}
+                    if len(hby)!=len(h) or len(hby)<300:raise ValueError("short or duplicate exact KRX session")
+                    if s==end and any(t not in hby or hby[t]["name"]!=r["name"] or hby[t].get("market_cap")!=r.get("market_cap") or hby[t].get("close")!=r.get("close") for t,r in original.items() if r.get("close") is not None):
+                        raise ValueError("exact-session source identity changed")
+                    for t,r in hby.items():
+                        if t not in ids or not finite(r.get("trading_value")) or r["trading_value"]<0:continue
+                        if t in vals and vals[t]!=r["trading_value"]:raise ValueError("conflicting turnover")
+                    vals.update({t:r["trading_value"] for t,r in hby.items() if t in ids and finite(r.get("trading_value")) and r["trading_value"]>=0})
+                    break
+                except Exception as e:errors["krx_turnover_gap_"+type(e).__name__]+=1
+                time.sleep(.7*(attempt+1))
+        turn[s]=vals
+        if s==end:
+            listed={r["ticker"] for r in read("audit-fresh-evaluation/raw_market_all.json") if r.get("market")=="KOSPI"}
+    counts["staged_calendar_sessions"]=len(days)
+    return days,index,turn,listed
 def main():
     stamp=read("audit-fresh-evaluation/summary.json")["asof"];cut=date.fromisoformat(stamp)
     prev=read("prior-b/records.json");assert 1<=len(prev)<=300 and len({r["ticker"] for r in prev})==len(prev) and read("prior-b/summary.json")["asof"]==stamp
@@ -98,34 +155,14 @@ def main():
     def put(t,k,e,fraction,alternative=None):
         if not finite(e.get("value")) or not finite(fraction) or not 0<=fraction<=1:return
         records[t][k]={"evidence":{**e,"date":stamp,"retrieved_at":datetime.now(KST).isoformat(),"source_cutoff":stamp},"fraction":fraction,"alternative_metric":alternative}
-    # Reconstruct exact KRX calendar and 25-session trading value, because
-    # prior market artifact intentionally omitted daily raw turnover history.
-    days=[];turn={};index={};listed=set();uncertain=[]
-    for off in range(160):
-        d=cut-timedelta(days=off)
-        if d.weekday()>=5:continue
-        s=ds(d)
-        try:
-            raw=get_krx_day(d);counts["krx_requests"]+=1
-            exact=[r for r in raw if txt(r,"BAS_DD","basDd","date").replace("-","")==s]
-            h=normalize(exact)
-            if len(h)<300:
-                try:
-                    if get_krx_kospi_day(d).get("close"):uncertain.append(s)
-                except Exception:counts["non_session_unconfirmed"]+=1
-                continue
-            idx=get_krx_kospi_day(d)
-            if idx.get("date")!=d.isoformat() or not finite(idx.get("close")) or idx["close"]<=0:uncertain.append(s);continue
-            days.append(s);index[s]=idx["close"]
-            if len(days)<=25:
-                turn[s]={r["ticker"]:r.get("trading_value") for r in h if r["ticker"] in ids}
-            if s==ds(cut):listed={r["ticker"] for r in h}
-            if len(days)==61:break
-        except Exception as e:errors["krx_"+type(e).__name__]+=1;uncertain.append(s)
-        finally:time.sleep(.22)
-    days.sort()
-    calendar_ok=len(days)==61 and days[-1]==ds(cut) and not uncertain
-    write(OUT/"krx_raw.json",{"asof":stamp,"days":days,"index":index,"trading_value":turn,"uncertain":uncertain,"retrieved_at":retrieved,"calendar_ok":calendar_ok})
+    market_only=os.getenv("QSTONE_MARKET_ONLY")=="1"
+    if market_only and (OUT/"records.json").exists():
+        old=read(OUT/"records.json")
+        for t in ids:
+            records[t].update({k:v for k,v in old.get(t,{}).items() if k not in ("turnover_growth","industry_relative_return")})
+    days,index,turn,listed=staged_calendar("fresh-market-input",stamp,ids,counts,errors)
+    calendar_ok=True
+    write(OUT/"krx_raw.json",{"asof":stamp,"days":days,"index":index,"trading_value":turn,"uncertain":[],"retrieved_at":retrieved,"calendar_ok":calendar_ok,"source":"exact-session staged KRX history; missing daily turnover retrieved separately","archive_reuse":True})
     if calendar_ok:
         for t in ids:
             vv=[turn.get(d,{}).get(t) for d in days[-25:]];v=turnover(vv)
@@ -178,7 +215,7 @@ def main():
         vals=session_rows(raw,("stck_clpr",),allowed)
         cache[sig]={d:v[0] for d,v in vals.items() if v[0]>0}
         return cache[sig]
-    if calendar_ok:
+    if calendar_ok and days[-21] in index and days[-1] in index:
         for t in peer_targets:
             w=wics[t]["wics"]["code"]
             if len(prices[w])>=5:continue
@@ -197,6 +234,11 @@ def main():
                 if len(pool)<5:continue
             v=median(pool.values())-bench
             put(t,"industry_relative_return",{"value":v,"peer_values":pool,"peer_count":len(pool),"peer_level":level,"benchmark_return":bench,"session_dates":days[-21:],"source_ref":"KIS adjusted 20-session stock returns + KRX KOSPI index","basis":"same industry median minus KOSPI, exact WICS min3/prefer5; exact KSIC/model fallback min5"},curve("industry_relative_return",v))
+    if market_only:
+        write(OUT/"records.json",records)
+        result={"asof":stamp,"universe":len(ids),"calendar_ok":calendar_ok,"counts":dict(counts),"errors":dict(errors),"slots":{k:sum(k in r for r in records.values()) for k in KEYS},"official_ranking":False,"market_only":True}
+        write(OUT/"summary.json",result);print("MARKET-ONLY RECOVERY",__import__("json").dumps(result,ensure_ascii=False),flush=True)
+        return
     # No independent cross-provider price reconciliation: use KIS direct
     # adjusted price observations at the exact forecast endpoints instead.
     for i,t in enumerate(sorted(ids),1):

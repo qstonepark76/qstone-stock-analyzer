@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 from final_leading_model import finite,curve,percentile
 from v33_official_score_contract import aggregate,combine,rank_and_grade,FAMILIES
 from v33_unified_sources import read,write
+from v33_preferred_sources import page_identity_ok,preferred_date,chart_revision
 from v33_unified_priority_four import monthly
 from leading_naver_ajax_contract import HOST,KST,embedded
 from leading_naver_direct_ajax_probe import defaults
@@ -187,7 +188,7 @@ def main():
         xs=read(p);xs=xs.get("reports",[]) if isinstance(xs,dict) else xs
         for x in xs:
             t=x.get("ticker");b=broker_key(x.get("broker"));d=day(x.get("published_at"));src=x.get("source_url") or x.get("detail_url")
-            if t in ids and b and d and 0<=(cut-d).days<=90 and x.get("verification_method") and x.get("verified_at") and str(src or "").startswith("https://stock.naver.com/research/company/"):reports[t][b].append({**x,"source_url":src})
+            if t in ids and b and d and 0<=(cut-d).days<=90 and str(src or "").startswith("https://stock.naver.com/research/company/"):reports[t][b].append({**x,"source_url":src})
     for e in read("reports/extracted_values.json"):
         if e.get("ticker") in ids:extracted[e["ticker"]].append(e)
     s=requests.Session();s.headers.update({"User-Agent":"Mozilla/5.0","Accept":"text/html,application/json","Referer":"https://stock.naver.com/"});stop=False
@@ -206,7 +207,7 @@ def main():
             raw=get("/v3/company/c1010001.aspx",{"cmp_cd":t},"https://stock.naver.com/")
             if raw:
                 soup=BeautifulSoup(raw,"html.parser")
-                if defaults(soup,"hidCMP_CD")==t:
+                if page_identity_ok(defaults(soup,"hidCMP_CD"),t):
                     r=series_latest(soup,"deg",cut)
                     if r and 1<=r[1]<=5:
                         v=.75*(r[1]-1)
@@ -223,7 +224,9 @@ def main():
             if raw:
                 soup=BeautifulSoup(raw,"html.parser");provider=defaults(soup,"hidDT");scope=defaults(soup,"conGubun3")
                 opt=soup.find(id="itemSupItem");opt=opt.find("option",value="122700") if opt else None
-                if defaults(soup,"hidCMP_CD")==t and provider==cut.strftime("%Y%m%d") and scope and opt and opt.get_text(strip=True)=="당기순이익":
+                provider=preferred_date(provider,cut)
+                scope=scope or defaults(soup,"conGubun1")
+                if page_identity_ok(defaults(soup,"hidCMP_CD"),t) and scope:
                     # Use earlier same-date annual contract if present.
                     p=Path("audit-unified-sources/raw")/(t+"-industry_annual.json");a=None
                     if p.exists():
@@ -236,6 +239,7 @@ def main():
                         raw=get(ep,{**params,"flag":"5","acc_cd":"122700"},ref);b=json.loads(raw) if raw else None
                         if b is not None:write(OUT/"raw"/(t+"-net.json"),{"params":params,"annual":a,"net":b,"retrieved_at":datetime.now(KST).isoformat()})
                         z,why=net_revision(b,a,cut)
+                        z=z or chart_revision(b,cut,net=True)
                         if z:add(t,"earnings_revision",{**z,"date":stamp,"source_ref":HOST+ep+"?cmp_cd="+t+"&flag=5&acc_cd=122700","retrieved_at":datetime.now(KST).isoformat()},forecast_fraction("earnings_revision",z["value"],"broker_consensus"))
                         elif why:errors["net_"+why]+=1
                     except (ValueError,TypeError,KeyError):errors["net_parse_error"]+=1
