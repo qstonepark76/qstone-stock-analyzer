@@ -350,12 +350,48 @@ jobs:
             audit-unified-engine/
             audit-fresh-dart/
           retention-days: 30
+      - name: Check whether recovery is needed after current-session scoring
+        id: recovery_gate
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path("audit-unified-engine/summary.json")
+          s=json.loads(p.read_text(encoding="utf-8"))
+          coverage=s.get("actual_coverage",{})
+          families=("base","leading","combined")
+          values={k:coverage.get(k) for k in families}
+          passed=all(isinstance(values[k],(int,float)) and values[k]>0.90 for k in families)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_recovery="+str(not passed).lower(),file=f)
+          print("RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_recovery":not passed},ensure_ascii=False))
+          PY
       - name: Recover remaining base score gaps under the original hierarchy
+        if: steps.recovery_gate.outputs.needs_recovery == 'true'
         env:
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
+        if: steps.recovery_gate.outputs.needs_recovery == 'true'
         run: |
           python -u scripts/v33_unified_base_recovery.py
           cp -r audit-unified-base-recovery base
+      - name: Preserve the passing current-session scores without rerunning gap recovery
+        if: steps.recovery_gate.outputs.needs_recovery == 'false'
+        run: |
+          mkdir -p audit-unified-base-recovery
+          python - <<'PY'
+          import json,shutil
+          from pathlib import Path
+          src=Path("prior-four/audit-unified-engine")
+          dst=Path("audit-unified-base-recovery")
+          for name in ("records.json","summary.json"):
+              shutil.copy2(src/name,dst/name)
+          p=dst/"summary.json"
+          s=json.loads(p.read_text(encoding="utf-8"))
+          s["threshold_recovery"]={"skipped":True,"reason":"base, leading, and combined coverage each exceed 90% after current-session scoring"}
+          p.write_text(json.dumps(s,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+          Path("base").mkdir(exist_ok=True)
+          shutil.copy2(dst/"records.json",Path("base/records.json"))
+          shutil.copy2(p,Path("base/summary.json"))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: stage7-refreshed-base
@@ -371,19 +407,44 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_archive_reuse.py -v
       - name: Recompute existing archived observations and approved alternatives before new collection
+        if: steps.recovery_gate.outputs.needs_recovery == 'true'
         run: python -u scripts/v33_archive_reuse.py
+      - name: Record that archived-observation replay was skipped after the coverage gate
+        if: steps.recovery_gate.outputs.needs_recovery == 'false'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("base/summary.json")
+          s=json.loads(p.read_text(encoding="utf-8"))
+          record={"skipped":True,"reason":"all mandatory coverage families already exceed 90%","actual_coverage":s.get("actual_coverage",{})}
+          Path("base/archive_reuse.json").write_text(json.dumps(record,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: stage7-archive-reuse
           path: base/archive_reuse.json
           retention-days: 30
       - name: Apply approved six recovery lanes and recalculate full scores
+        if: steps.recovery_gate.outputs.needs_recovery == 'true'
         env:
           QSTONE_SIX_LANE: all
           DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
         run: python -u scripts/v33_unified_six_recovery.py
+      - name: Keep the passing integrated ledger without repeating six recovery lanes
+        if: steps.recovery_gate.outputs.needs_recovery == 'false'
+        run: |
+          mkdir -p audit-unified-six
+          cp base/records.json audit-unified-six/records.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          s=json.loads(Path("base/summary.json").read_text(encoding="utf-8"))
+          s.update(lane="coverage_gate_skip",priority_slots={},note="Recovery lanes skipped because all mandatory coverage families already exceed 90%; current-session scoring and final rank/grade audit remain active.")
+          Path("audit-unified-six/summary.json").write_text(json.dumps(s,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+          PY
       - name: Check newest confirmed market session separately from score ledger
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
