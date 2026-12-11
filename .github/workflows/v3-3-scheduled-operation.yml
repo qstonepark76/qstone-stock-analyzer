@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
+          ref: 33faf3ac13780dca0342dea9e2c1d8bbfecd3576
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -165,7 +165,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
+          ref: 33faf3ac13780dca0342dea9e2c1d8bbfecd3576
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -216,7 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
+          ref: 33faf3ac13780dca0342dea9e2c1d8bbfecd3576
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -552,7 +552,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
+          ref: 33faf3ac13780dca0342dea9e2c1d8bbfecd3576
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -720,7 +720,7 @@ jobs:
         run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: 4e248f9be94e80ba1d1a546b676daa6bab558fc5
+          ref: 33faf3ac13780dca0342dea9e2c1d8bbfecd3576
           path: certified-upstream
           persist-credentials: false
       - uses: actions/download-artifact@v4
