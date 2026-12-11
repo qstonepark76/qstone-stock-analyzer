@@ -24,6 +24,21 @@ def _norm_issuer_name(value):
             name = name[:-len(suffix)]
     return name.replace("(", "").replace(")", "").replace("㈜", "")
 
+def reviewed_securities_classification(ticker, corp, name, record):
+    market = record.get("market_record") or {}
+    master = record.get("master") or {}
+    if ((ticker, corp, name) != ("001270", "00123772", "부국증권")
+            or record.get("status") != "master_received"
+            or (market.get("ticker"), market.get("name")) != (ticker, name)
+            or (master.get("ticker"), master.get("short_name")) != (ticker, name)
+            or (master.get("isin"), master.get("share_type")) != ("KR7001270008", "보통주")):
+        return None
+    return {"financial_model": financial_model_for(ticker), "corp_code": corp,
+            "industry_classification": "securities", "classification_basis": "user_reviewed_securities",
+            "source": "DART corporation map + KRX security master",
+            "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat()}
+
+
 def resolve_direct_classification(ticker, corp, market_name, master_record, company_info):
     """Classify a newly added KOSPI common issuer from exact DART/KRX identity.
 
@@ -88,8 +103,11 @@ def main():
         # Do not infer that a newly listed financial issuer is an ordinary company.
         classification_known=bool(prior and prior.get("name")==r["name"])
         model=prior.get("financial_model") if classification_known else financial_model_for(t,o.get("industry_code"))
-        direct_classification=None
-        if not classification_known and corp and master[t].get("status")=="master_received" and master[t]["master"].get("share_type")=="보통주":
+        direct_classification=reviewed_securities_classification(t,corp,r["name"],master[t])
+        if direct_classification:
+            classification_known=True
+            model=direct_classification["financial_model"]
+        elif not classification_known and corp and master[t].get("status")=="master_received" and master[t]["master"].get("share_type")=="보통주":
             try:
                 h=session.get("https://opendart.fss.or.kr/api/company.json",params={"crtfc_key":DART_KEY,"corp_code":corp},timeout=(5,20),allow_redirects=False)
                 h.raise_for_status();company_info=h.json()

@@ -67,7 +67,7 @@ ISSUER_MODELS = {
     # Reinsurers require a separate business-model review.
     "016360": "securities", "006800": "securities", "005940": "securities",
     "039490": "securities", "003540": "securities", "001510": "securities",
-    "030610": "securities", "001720": "securities",
+    "030610": "securities", "001720": "securities", "001270": "securities",
     "029780": "card_capital",
 }
 ALLOWED_SOURCES = {"FISIS", "OpenDART", "KOFIA", "KLIA", "KNIA", "issuer_IR"}
