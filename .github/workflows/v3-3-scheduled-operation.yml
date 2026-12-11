@@ -193,6 +193,23 @@ jobs:
           run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
+      - &apply_reviewed_sector
+        name: Apply reviewed Bukuk Securities sector to the downloaded industry table
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          table = Path("wics/raw_records.json")
+          rows = json.loads(table.read_text())
+          row = next((item for item in rows if item["ticker"] == "001270"), None)
+          if row is None:
+              row = {"ticker": "001270", "name": "부국증권", "ratios": {}, "peer_only": False}
+              rows.append(row)
+          assert row["name"] == "부국증권"
+          row["financial_model"] = "securities"
+          row["wics"] = {"code": "G402010", "label": "[WICS] 증권", "source": "user_reviewed_sector"}
+          table.write_text(json.dumps(rows, ensure_ascii=False))
+          PY
       - name: Run preferred-source checks on explicit full validation
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_preferred_sources.py -v
@@ -266,6 +283,7 @@ jobs:
           run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
+      - *apply_reviewed_sector
       - uses: actions/download-artifact@v4
         with:
           name: v33-financial-expanded-source
@@ -602,6 +620,7 @@ jobs:
           run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
+      - *apply_reviewed_sector
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-integrated
@@ -763,6 +782,7 @@ jobs:
           run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
+      - *apply_reviewed_sector
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-integrated
