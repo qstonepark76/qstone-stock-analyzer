@@ -60,13 +60,21 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         return None
     corp_name = company_info.get("corp_name")
     code = str(company_info.get("induty_code") or "").strip()
+    reviewed_korea_takeda_alias = (
+        ticker == "025540"
+        and _norm_issuer_name(market_name) == _norm_issuer_name("한국단자")
+        and _norm_issuer_name(corp_name) == _norm_issuer_name("한국단자공업")
+    )
     if (
         company_info.get("status") != "000"
         or company_info.get("corp_code") != corp
         or str(company_info.get("stock_code") or "").strip() != ticker
         or company_info.get("corp_cls") != "Y"
         or not corp_name
-        or _norm_issuer_name(corp_name) != _norm_issuer_name(market_name)
+        or (
+            _norm_issuer_name(corp_name) != _norm_issuer_name(market_name)
+            and not reviewed_korea_takeda_alias
+        )
         or not code.isdigit()
     ):
         return None
@@ -80,7 +88,7 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         "financial_model": model,
         "industry_code": code,
         "industry_classification": "steel" if reviewed_steel_issuer else ("financial" if model else "general_company"),
-        "classification_basis": "user_reviewed_steel_sector" if reviewed_steel_issuer else "DART industry code",
+        "classification_basis": "user_reviewed_steel_sector" if reviewed_steel_issuer else ("KRX short-name/DART legal-name alias" if reviewed_korea_takeda_alias else "DART industry code"),
         "source": "DART company.json + KRX security master",
         "corp_code": corp,
         "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat(),
