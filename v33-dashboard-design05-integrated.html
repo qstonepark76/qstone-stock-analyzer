@@ -342,14 +342,17 @@ function renderPerformance(payload){
   const body=$("performanceBody");body.replaceChildren();
   const noHistory=!payload||!Number.isFinite(payload.snapshot_count)||payload.snapshot_count===0;
   const state=$("perfState"),note=$("perfNote"),chart=$("perfChartStatus");
+  const pending=(strategy,h)=>(payload?.cohorts||[]).filter(x=>x.strategy===strategy&&x.horizon===h&&["not_mature","awaiting_start_close"].includes(x.status)).sort((a,b)=>a.asof.localeCompare(b.asof)).slice(-1)[0];
   if(noHistory){
     state.textContent="공식 추천 이력 없음";
     note.textContent="공식 추천 발표 이후 최초 종가부터 추적합니다. 실제 추천 이력 및 수정주가가 확보된 구간만 표시하며 과거 백테스트는 출시 필수조건이 아닙니다.";
     chart.textContent="실제 공식 추천 코호트의 성과 데이터 연결 대기";
   }else if(payload.status!=="evaluated"){
-    state.textContent="공식 추천 이력 확보 · 성과 관측 기간 대기";
-    note.textContent="공식 추천 스냅샷 "+payload.snapshot_count+"건 · 5/20/60거래일이 경과하지 않은 구간은 대기 상태로 표시합니다.";
-    chart.textContent="아직 성과 측정 기간이 충분히 경과하지 않았습니다.";
+    const week=pending("combined_top15","1w")?.sessions_remaining;
+    const month=pending("combined_top15","1m")?.sessions_remaining;
+    state.textContent="추적 시작 · 1주 5거래일 · 1개월 20거래일 평가 대기";
+    note.textContent="공식 추천 스냅샷 "+payload.snapshot_count+"건 · 최신 코호트 기준 1주 "+(week??5)+"거래일, 1개월 "+(month??20)+"거래일 남았습니다. 평가일 종가가 확보되면 실제 수익률을 표시합니다.";
+    chart.textContent="추천 시점부터 추적 중입니다. 예상값 없이 평가일 실제 수정종가로 수익률을 계산합니다.";
   }else{
     state.textContent="공식 추천 스냅샷 "+payload.snapshot_count+"건 · 성과 검증 중";
     note.textContent=payload.note||"실제 공식 추천 이력과 수정주가가 확보된 구간만 표시합니다.";
@@ -359,8 +362,9 @@ function renderPerformance(payload){
   for(const [key,label] of strategies){
     const horizons=payload?.summary?.[key]||{},row=body.insertRow();row.insertCell().textContent=label;
     for(const h of ["1w","1m","3m","6m"]){
-      const cell=row.insertCell(),v=horizons[h]?.return_pct;cell.textContent=performancePct(v);
-      if(horizons[h]?.evaluated_cohorts)cell.title="평가 완료 코호트 "+horizons[h].evaluated_cohorts+"개";
+      const cell=row.insertCell(),v=horizons[h]?.return_pct,waiting=pending(key,h);cell.textContent=valid(v)?performancePct(v):waiting?"추적 중 · "+waiting.sessions_remaining+"일":"—";
+      if(horizons[h]?.evaluated_cohorts)cell.title="평가 완료 코호트 "+horizons[h].evaluated_cohorts+"개"+(waiting?" · 최신 코호트 평가일까지 "+waiting.sessions_remaining+"거래일":"");
+      else if(waiting)cell.title="실제 평가일까지 "+waiting.sessions_remaining+"거래일 남음";
     }
     const excessH=["6m","3m","1m","1w"].find(h=>valid(horizons[h]?.excess_pct));
     const excessCell=row.insertCell();excessCell.textContent=excessH?performancePct(horizons[excessH].excess_pct):"—";
