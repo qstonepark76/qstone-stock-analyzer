@@ -49,14 +49,26 @@ def main():
     steel_ticker="003030"
     if steel_ticker in by:
         assert by[steel_ticker]["name"]=="세아제강지주"
-        steel_code="151050"
+        steel_code="G151050"
         steel_label="철강"
         current=by[steel_ticker].get("wics_code")
-        assert current in (None,steel_code), (steel_ticker,current)
+        assert current in (None,"151050",steel_code), (steel_ticker,current)
         by[steel_ticker]["wics_code"]=steel_code
-        wics[steel_ticker]={"code":steel_code,"label":steel_label,"source_ref":"https://navercomp.wisereport.co.kr/v2/company/c1070001.aspx?cmp_cd=003030"}
+        wics[steel_ticker]={"code":steel_code,"label":steel_label,"source_ref":"https://www.wiseindex.com/About/WICS"}
         wrows=[r for r in wrows if r.get("ticker")!=steel_ticker]
         wrows.append({"ticker":steel_ticker,"name":by[steel_ticker]["name"],"wics":wics[steel_ticker],"source_ref":wics[steel_ticker]["source_ref"]})
+        write(wpath,wrows)
+    terminal_ticker="025540"
+    if terminal_ticker in by:
+        assert by[terminal_ticker]["name"]=="한국단자"
+        terminal_code="G201040"
+        terminal_label="전기장비"
+        current=by[terminal_ticker].get("wics_code")
+        assert current in (None,terminal_code), (terminal_ticker,current)
+        by[terminal_ticker]["wics_code"]=terminal_code
+        wics[terminal_ticker]={"code":terminal_code,"label":terminal_label,"source_ref":"https://kind.krx.co.kr/corpdetail/totalinfo.do?isurCd=02554&kisComCd=385972&method=searchTotalInfo&repIsuCd=KR7025540006"}
+        wrows=[r for r in wrows if r.get("ticker")!=terminal_ticker]
+        wrows.append({"ticker":terminal_ticker,"name":by[terminal_ticker]["name"],"wics":wics[terminal_ticker],"source_ref":wics[terminal_ticker]["source_ref"]})
         write(wpath,wrows)
     counts=Counter();filled_weight=0;additions=[]
     def add(r,k,e,pool,lower,level,minimum,source_run):
