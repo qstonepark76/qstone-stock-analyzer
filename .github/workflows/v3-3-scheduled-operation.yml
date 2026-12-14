@@ -780,6 +780,7 @@ jobs:
             cp -a prior-public/data/v33_official_recommendations/. design05-review/data/v33_official_recommendations/
           fi
           python -u scripts/v33_forward_price_panel.py --market market/audit-fresh-kis/market.json --market-history market/fresh-market-input/history --index-history market/fresh-market-input/index_history --out design05-review/data/v33-performance-panel.json
+          python -u scripts/v33_forward_performance.py --history design05-review/data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
       - uses: actions/download-artifact@v4
         with:
           name: wics-valuation-recovery-evidence
@@ -845,11 +846,6 @@ jobs:
           PY
       - name: Verify input contract and build read-only DESIGN 05 preview
         run: python -u scripts/build_v33_design05_engine_preview.py
-      - name: Archive the published recommendation and calculate real forward returns
-        run: |
-          python -u scripts/v33_official_recommendation_archive.py --dashboard design05-review/data/v33-dashboard.json --history design05-review/data/v33_official_recommendations
-          python -u scripts/v33_forward_performance.py --history design05-review/data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
-          python -u scripts/build_v33_design05_engine_preview.py
       - name: Run DESIGN 05 chart data unit tests
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
@@ -957,6 +953,30 @@ jobs:
         with:
           ref: v33-public-site
           path: prior-public
+      - uses: actions/checkout@v4
+        with:
+          ref: 7964768662e302ec4709f234d3e80f93d3961b54
+          path: tracking-tools
+          persist-credentials: false
+      - name: Archive the recommendation at release time and calculate real forward returns
+        run: |
+          mkdir -p candidate-site/data/v33_official_recommendations
+          if test -d prior-public/data/v33_official_recommendations; then
+            cp -a prior-public/data/v33_official_recommendations/. candidate-site/data/v33_official_recommendations/
+          fi
+          PYTHONPATH=tracking-tools/scripts python tracking-tools/scripts/v33_official_recommendation_archive.py --dashboard candidate-site/data/v33-dashboard.json --history candidate-site/data/v33_official_recommendations
+          PYTHONPATH=tracking-tools/scripts python tracking-tools/scripts/v33_forward_performance.py --history candidate-site/data/v33_official_recommendations --panel candidate-site/data/v33-performance-panel.json --out /tmp/qstone-forward-performance.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          dashboard_path=Path("candidate-site/data/v33-dashboard.json")
+          dashboard=json.loads(dashboard_path.read_text(encoding="utf-8"))
+          performance=json.loads(Path("/tmp/qstone-forward-performance.json").read_text(encoding="utf-8"))
+          dashboard["performance"]=performance
+          dashboard["performance_status"]=performance["status"]
+          dashboard_path.write_text(json.dumps(dashboard,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+          print("PUBLISHED PERFORMANCE SUMMARY",json.dumps({"status":performance["status"],"snapshots":performance["snapshot_count"],"one_week":performance["summary"]["combined_top15"]["1w"],"one_month":performance["summary"]["combined_top15"]["1m"]},ensure_ascii=False))
+          PY
       - name: Export the new data only after the daily internal checks pass
         run: python scripts/v33_prepare_daily_export.py --candidate candidate-site --previous prior-public --out /tmp/qstone-next-public --run-id "$GITHUB_RUN_ID"
       - name: Advance public site data without changing approved DESIGN 05
