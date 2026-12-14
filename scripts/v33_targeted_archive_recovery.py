@@ -50,7 +50,7 @@ def main():
     if steel_ticker in by:
         assert by[steel_ticker]["name"]=="세아제강지주"
         steel_code="G151050"
-        steel_label="철강"
+        steel_label="[WICS] 철강"
         current=by[steel_ticker].get("wics_code")
         assert current in (None,"151050",steel_code), (steel_ticker,current)
         by[steel_ticker]["wics_code"]=steel_code
@@ -62,7 +62,7 @@ def main():
     if terminal_ticker in by:
         assert by[terminal_ticker]["name"]=="한국단자"
         terminal_code="G201040"
-        terminal_label="전기장비"
+        terminal_label="[WICS] 전기장비"
         current=by[terminal_ticker].get("wics_code")
         assert current in (None,terminal_code), (terminal_ticker,current)
         by[terminal_ticker]["wics_code"]=terminal_code
