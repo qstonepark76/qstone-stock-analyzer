@@ -943,7 +943,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 87c556c5c8ce5a50af61476b06cc595c2de8bf49
+          ref: 9195ddf4100f35b55bacef7404b8930062f80c43
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
