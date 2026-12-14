@@ -3,6 +3,7 @@ Combined-market top300 is a raw diagnostic universe pending share-type checks.
 No publication, orders, or writes to the existing live data directory.
 """
 import json,time
+import requests
 from pathlib import Path
 from datetime import date,timedelta,datetime,timezone
 from collections import Counter
@@ -11,6 +12,25 @@ from v33_official_historical_inventory import securities
 ROOT=Path("fresh-market-input")
 def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
 def write(p,v):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+def get_krx_day_retry(day,counts):
+    # Retry only transient transport, server, and truncated JSON failures.
+    # Authentication and other permanent 4xx responses remain hard failures.
+    for attempt in range(3):
+        counts["krx_requests"]+=1
+        try:
+            return get_krx_day(day)
+        except requests.HTTPError as exc:
+            status=exc.response.status_code if exc.response is not None else None
+            if status is not None and 400<=status<500 and status not in (408,429):
+                raise
+            if attempt==2:raise
+            counts["krx_retries"]+=1
+            time.sleep(.6*(attempt+1))
+        except (requests.RequestException,json.JSONDecodeError):
+            if attempt==2:raise
+            counts["krx_retries"]+=1
+            time.sleep(.6*(attempt+1))
+    raise RuntimeError("KRX retry loop exhausted")
 def main():
     src=Path("audit-fresh-evaluation");meta=read(src/"summary.json")
     if not meta.get("asof"):raise SystemExit("fresh market unavailable")
@@ -26,7 +46,7 @@ def main():
         d=end-timedelta(days=offset);s=d.strftime("%Y%m%d")
         if d.weekday()>=5:continue
         try:
-            raw=get_krx_day(d);counts["krx_requests"]+=1
+            raw=get_krx_day_retry(d,counts)
             exact=[r for r in raw if txt(r,"BAS_DD","basDd","date").replace("-","")==s]
             k=securities(exact,d,"KOSPI")
             if len(k)<300:
