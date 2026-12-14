@@ -6,7 +6,8 @@ import argparse,hashlib,json,math,shutil
 from pathlib import Path
 from datetime import date
 
-FILES=("index.html","data/v33-dashboard.json","data/v33-chart-history.json","data/v33-performance-panel.json","data/v33-evaluation-history.json")
+BASE_FILES=("index.html","data/v33-dashboard.json","data/v33-chart-history.json","data/v33-performance-panel.json","data/v33-evaluation-history.json")
+SNAPSHOT_DIR="data/v33_official_recommendations"
 FAMILIES=("base","leading","combined")
 def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
@@ -16,8 +17,10 @@ def build(candidate,previous,out,run_id):
     c,p,o=map(Path,(candidate,previous,out))
     prior=read(p/"manifest.json")
     require(prior["schema"]=="qstone-v33-public-site-1","previous manifest schema")
-    require(set(prior["files"])==set(FILES),"previous manifest file contract")
-    for f in FILES:require(sha(p/f)==prior["files"][f],"prior artifact integrity: "+f)
+    prior_snapshots=sorted((p/SNAPSHOT_DIR).glob("*.json")) if (p/SNAPSHOT_DIR).exists() else []
+    prior_files=(*BASE_FILES,*(x.relative_to(p).as_posix() for x in prior_snapshots))
+    require(set(prior["files"])==set(prior_files),"previous manifest file contract")
+    for f in prior_files:require(sha(p/f)==prior["files"][f],"prior artifact integrity: "+f)
     d=read(c/"data/v33-dashboard.json")
     ch=read(c/"data/v33-chart-history.json")
     panel=read(c/"data/v33-performance-panel.json")
@@ -42,10 +45,18 @@ def build(candidate,previous,out,run_id):
     # Preserve the already published DESIGN 05 byte for byte.
     require(sha(c/"index.html")==sha(p/"index.html"),"approved DESIGN 05 changed")
     o.mkdir(parents=True,exist_ok=False)
-    for f in FILES:
+    for f in BASE_FILES:
         dest=o/f;dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(c/f,dest)
-    manifest={"schema":"qstone-v33-public-site-1","market_asof":stamp,"validated_run":int(run_id),"count":d["count"],"coverage":d["actual"],"files":{f:sha(o/f) for f in FILES}}
+    snapshot_src=c/SNAPSHOT_DIR
+    require(snapshot_src.is_dir(),"official recommendation archive missing")
+    snapshot_paths=sorted(snapshot_src.glob("*.json"))
+    require(snapshot_paths,"official recommendation snapshot required")
+    for src in snapshot_paths:
+        dest=o/SNAPSHOT_DIR/src.name;dest.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(src,dest)
+    exported_files=(*BASE_FILES,*(x.relative_to(o).as_posix() for x in sorted((o/SNAPSHOT_DIR).glob("*.json"))))
+    manifest={"schema":"qstone-v33-public-site-1","market_asof":stamp,"validated_run":int(run_id),"count":d["count"],"coverage":d["actual"],"files":{f:sha(o/f) for f in exported_files}}
     (o/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     return manifest
 if __name__=="__main__":
