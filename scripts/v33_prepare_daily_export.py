@@ -45,7 +45,7 @@ def build(candidate,previous,out,run_id):
     for f in FILES:
         dest=o/f;dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(c/f,dest)
-    manifest={"schema":"qstone-v33-public-site-1","market_asof":stamp,"validated_run":int(run_id),"count":d["count"],"coverage":d["actual"],"official_recommendation":False,"files":{f:sha(o/f) for f in FILES}}
+    manifest={"schema":"qstone-v33-public-site-1","market_asof":stamp,"validated_run":int(run_id),"count":d["count"],"coverage":d["actual"],"files":{f:sha(o/f) for f in FILES}}
     (o/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     return manifest
 if __name__=="__main__":
