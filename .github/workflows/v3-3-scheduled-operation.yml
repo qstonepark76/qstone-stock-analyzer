@@ -727,7 +727,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 7964768662e302ec4709f234d3e80f93d3961b54
+          ref: 632c7a7ade801a44323aaac8ead36024aa6c4755
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -955,9 +955,22 @@ jobs:
           path: prior-public
       - uses: actions/checkout@v4
         with:
-          ref: 7964768662e302ec4709f234d3e80f93d3961b54
+          ref: 632c7a7ade801a44323aaac8ead36024aa6c4755
           path: tracking-tools
           persist-credentials: false
+      - name: Promote the certified daily dashboard at publication
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("candidate-site/data/v33-dashboard.json")
+          d=json.loads(p.read_text(encoding="utf-8"))
+          assert d["snapshot_status"] == "policy_admitted_pre_release" and d["production_published"] is False
+          assert all(90 < d["actual"][k] <= 100 for k in ("base","leading","combined"))
+          d["snapshot_status"]="official_recommendation_published"
+          d["production_published"]=True
+          p.write_text(json.dumps(d,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+          PY
       - name: Archive the recommendation at release time and calculate real forward returns
         run: |
           mkdir -p candidate-site/data/v33_official_recommendations
@@ -975,6 +988,11 @@ jobs:
           dashboard["performance"]=performance
           dashboard["performance_status"]=performance["status"]
           dashboard_path.write_text(json.dumps(dashboard,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+          history_path=Path("candidate-site/data/v33-evaluation-history.json")
+          history=json.loads(history_path.read_text(encoding="utf-8"))
+          assert history["snapshots"][-1]["date"]==dashboard["market_asof"]
+          history["snapshots"][-1]["official_publication"]=True
+          history_path.write_text(json.dumps(history,ensure_ascii=False,allow_nan=False),encoding="utf-8")
           print("PUBLISHED PERFORMANCE SUMMARY",json.dumps({"status":performance["status"],"snapshots":performance["snapshot_count"],"one_week":performance["summary"]["combined_top15"]["1w"],"one_month":performance["summary"]["combined_top15"]["1m"]},ensure_ascii=False))
           PY
       - name: Export the new data only after the daily internal checks pass
