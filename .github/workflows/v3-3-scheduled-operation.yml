@@ -727,7 +727,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 632c7a7ade801a44323aaac8ead36024aa6c4755
+          ref: f6b4e5ff0aa8b7cb628b4c1989a67b56da34c045
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -955,7 +955,7 @@ jobs:
           path: prior-public
       - uses: actions/checkout@v4
         with:
-          ref: 632c7a7ade801a44323aaac8ead36024aa6c4755
+          ref: f6b4e5ff0aa8b7cb628b4c1989a67b56da34c045
           path: tracking-tools
           persist-credentials: false
       - name: Promote the certified daily dashboard at publication
