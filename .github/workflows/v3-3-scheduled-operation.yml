@@ -727,7 +727,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e4ef48656fde7f5ac4ae6299b48ea58f30f7b950
+          ref: 7964768662e302ec4709f234d3e80f93d3961b54
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -768,14 +768,18 @@ jobs:
       - name: Run DESIGN 05 panel checks on explicit full validation
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_design05_repair.py -v
+      - uses: actions/checkout@v4
+        with:
+          ref: v33-public-site
+          path: prior-public
+          persist-credentials: false
       - name: Build performance panel from certified market records including alphanumeric tickers
         run: |
-          mkdir -p data/v33_official_recommendations design05-review/data
-          if test -d certified-upstream/data/v33_official_recommendations; then
-            cp -a certified-upstream/data/v33_official_recommendations/. data/v33_official_recommendations/
+          mkdir -p design05-review/data/v33_official_recommendations
+          if test -d prior-public/data/v33_official_recommendations; then
+            cp -a prior-public/data/v33_official_recommendations/. design05-review/data/v33_official_recommendations/
           fi
           python -u scripts/v33_forward_price_panel.py --market market/audit-fresh-kis/market.json --market-history market/fresh-market-input/history --index-history market/fresh-market-input/index_history --out design05-review/data/v33-performance-panel.json
-          python -u scripts/v33_forward_performance.py --history data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
       - uses: actions/download-artifact@v4
         with:
           name: wics-valuation-recovery-evidence
@@ -841,6 +845,11 @@ jobs:
           PY
       - name: Verify input contract and build read-only DESIGN 05 preview
         run: python -u scripts/build_v33_design05_engine_preview.py
+      - name: Archive the published recommendation and calculate real forward returns
+        run: |
+          python -u scripts/v33_official_recommendation_archive.py --dashboard design05-review/data/v33-dashboard.json --history design05-review/data/v33_official_recommendations
+          python -u scripts/v33_forward_performance.py --history design05-review/data/v33_official_recommendations --panel design05-review/data/v33-performance-panel.json --out certification/forward-performance.json
+          python -u scripts/build_v33_design05_engine_preview.py
       - name: Run DESIGN 05 chart data unit tests
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
         run: |
@@ -903,11 +912,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Restore published evaluation history
-        uses: actions/checkout@v4
-        with:
-          ref: v33-public-site
-          path: prior-public
-          persist-credentials: false
+        run: cp prior-public/data/v33-evaluation-history.json design05-review/data/
       - name: Validate the next evaluation archive without publishing
         run: |
           cp design05-review/v33-dashboard.html design05-review/index.html
@@ -942,7 +947,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 853b5a27822582ab8ce68c56108c74e2050418f7
+          ref: 87c556c5c8ce5a50af61476b06cc595c2de8bf49
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
