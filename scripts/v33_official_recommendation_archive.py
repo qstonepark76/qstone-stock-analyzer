@@ -23,6 +23,8 @@ def finite(value):
 def build_snapshot(dashboard, published_at):
     if dashboard.get("schema") != "qstone-v33-design05-engine-1":
         raise ValueError("certified DESIGN 05 dashboard required")
+    if dashboard.get("snapshot_status") != "official_recommendation_published" or dashboard.get("production_published") is not True:
+        raise ValueError("official snapshot can only be archived during public release")
     asof = dashboard["market_asof"]
     if dashboard.get("count") != len(dashboard.get("records", [])):
         raise ValueError("complete dashboard records required")
