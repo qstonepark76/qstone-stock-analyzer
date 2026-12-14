@@ -385,7 +385,7 @@ function load(d){
   for(const r of d.records)resolveBrokerDisplay(r);
   prepareComparison(d);data=d;byTicker=new Map(d.records.map(r=>[r.ticker,r]));const select=$("sector");select.replaceChildren(new Option("전체 섹터",""));for(const name of [...new Set(d.records.map(r=>r.sector).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko")))select.add(new Option(name,name));
   $("status").textContent="평가 엔진 원장 "+d.count+"개 · 시세 "+d.market_asof+" · 공식 추천 추적";
-  $("integratedNotice").textContent="평가 엔진 산출 순위 직접 표시 · 기준일 "+d.market_asof+" · 독립 원천 증빙 "+d.validation.independent+"건 / 정책 인정 "+d.validation.policy_accepted+"건 · 확인된 오류만 비적격 · 미확보 자료는 별도 표시 · 정식 공식 추천 추적";
+  $("integratedNotice").textContent="평가 엔진 산출 순위 직접 표시 · 기준일 "+d.market_asof+" · 독립 원천 증빙 "+d.validation.independent+"건 / 정책 인정 "+d.validation.policy_accepted+"건 · 확인된 오류만 비적격 · 미확보 자료는 별도 표시 · 공식 추천 공개";
   $("loadState").textContent="평가 엔진 원장 연결";renderPerformance(d.performance);sectorCards();render()
 }
 async function fetchData(){try{const x=await fetch("./data/v33-dashboard.json",{cache:"no-store"});if(!x.ok)throw Error();const d=await x.json();try{const h=await fetch("./data/v33-evaluation-history.json",{cache:"no-store"});if(h.ok){const p=await h.json();serverSnapshots=Array.isArray(p.snapshots)?p.snapshots:[]}}catch(e){}load(d)}catch(e){$("loadState").textContent=data?"기존 원장 유지":"검증 원장 연결 대기";$("status").textContent="통합 검토 원장 JSON 연결 대기"}}
