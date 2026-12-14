@@ -29,6 +29,7 @@ def build(candidate,previous,out,run_id):
     stamp=d["market_asof"]
     require(date.fromisoformat(stamp)>date.fromisoformat(prior["market_asof"]),"no new trading session")
     require(d["schema"]=="qstone-v33-design05-engine-1","dashboard schema")
+    require(d["snapshot_status"]=="official_recommendation_published" and d["production_published"] is True,"official recommendation publication status")
     require(ch["asof"]==panel["asof"]==stamp,"internal session mismatch")
     ids={r["ticker"] for r in d["records"]}
     require(len(ids)==len(d["records"])==d["count"]==ch["record_count"]<=300,"invalid universe")
