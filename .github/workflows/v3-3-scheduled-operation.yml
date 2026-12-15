@@ -50,7 +50,7 @@ jobs:
           PY
   refresh_market:
     needs: ready
-    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Resume verified 49450286689 with Jin Air in the ranking ledger')
+    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Publish recovered Jin Air dashboard from verified run 49450286689')
     outputs:
       new_session: ${{ steps.session.outputs.new_session }}
       market_asof: ${{ steps.session.outputs.market_asof }}
@@ -730,7 +730,7 @@ jobs:
     needs: [ready, certify]
     if: >-
       !cancelled() && needs.ready.result == 'success' &&
-      (needs.certify.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Resume verified 49450286689 with Jin Air in the ranking ledger'))
+      (needs.certify.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Publish recovered Jin Air dashboard from verified run 49450286689'))
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -945,6 +945,7 @@ jobs:
           retention-days: 30
   export:
     needs: preview
+    if: "!cancelled() && needs.preview.result == 'success'"
     runs-on: ubuntu-latest
     permissions:
       contents: write
