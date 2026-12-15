@@ -21,7 +21,8 @@ def main():
         minimum=os.getenv("QSTONE_MIN_SESSION","")
         if minimum and d.isoformat()<minimum:break
         parts={}
-        for m,url in URLS.items():
+        for m in ("KOSPI",):
+            url=URLS[m]
             for attempt in range(3):
                 try:
                     h=session.get(url,headers={"AUTH_KEY":KRX_KEY},params={"basDd":d.strftime("%Y%m%d")},timeout=(5,15),allow_redirects=False);counts[m+"_requests"]+=1
@@ -31,11 +32,9 @@ def main():
                     counts[m+"_insufficient"]+=1
                 except (requests.RequestException,ValueError,TypeError):counts[m+"_error"]+=1
                 finally:time.sleep(.5*(attempt+1))
-            if m=="KOSPI" and m not in parts:break
+            if m not in parts:break
         if "KOSPI" in parts:
-            other=parts.get("KOSDAQ",{})
-            if set(parts["KOSPI"])&set(other):counts["diagnostic_overlap"]+=1;other={}
-            rows={**parts["KOSPI"],**other};chosen=d;break
+            rows=parts["KOSPI"];chosen=d;break
         # A confirmed index on an unavailable stock day is not a holiday.
         try:
             idx=get_krx_kospi_day(d)
@@ -44,15 +43,11 @@ def main():
         except Exception:counts["index_unavailable"]+=1
     result={"retrieved_at":datetime.now(KST).isoformat(),"requested_latest_date":end.isoformat(),"asof":chosen.isoformat() if chosen else None,"market_rows":len(rows),"counts":dict(counts),"official_ranking":False,"status":"raw_market_collected" if chosen else "market_missing","blocking":["current security type and exclusion rules","61-session adjusted prices and KIS flows","dated fundamental and broker observations","approved alternative and peer recompute"]}
     if chosen:
-        combined=sorted(rows.values(),key=lambda r:(-r["market_cap"],r["ticker"]))[:300]
-        top=sorted((r for r in rows.values() if r["market"]=="KOSPI"),key=lambda r:(-r["market_cap"],r["ticker"]))[:300]
-        write(OUT/"combined_market_diagnostic_top300.json",combined)
-        result["combined_market_diagnostic_complete"]=bool(any(r["market"]=="KOSDAQ" for r in rows.values()))
-        result["combined_market_diagnostic_kosdaq_count"]=sum(r["market"]=="KOSDAQ" for r in combined)
-        result["evaluation_scope"]="existing KOSPI top300 before exclusions; combined market diagnostic only"
+        top=sorted(rows.values(),key=lambda r:(-r["market_cap"],r["ticker"]))[:300]
+        result["evaluation_scope"]="KOSPI top300 before exclusions"
         write(OUT/"raw_market_top300.json",top)
         write(OUT/"raw_market_all.json",list(rows.values()))
-        result["top300_count"]=len(top);result["kosdaq_count"]=sum(r["market"]=="KOSDAQ" for r in top)
+        result["top300_count"]=len(top);result["kosdaq_count"]=0
         result["security_type_present"]=sum(bool(r.get("security_type")) for r in top)
         try:result["kospi"]=get_krx_kospi_day(chosen)
         except Exception:result["kospi"]=None
