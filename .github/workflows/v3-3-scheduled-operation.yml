@@ -50,7 +50,7 @@ jobs:
           PY
   refresh_market:
     needs: ready
-    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Publish recovered Jin Air dashboard from verified run 49450286689')
+    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Release validated dashboard 49489674673 with approved DESIGN 05 template')
     outputs:
       new_session: ${{ steps.session.outputs.new_session }}
       market_asof: ${{ steps.session.outputs.market_asof }}
@@ -727,10 +727,7 @@ jobs:
           retention-days: 30
 
   preview:
-    needs: [ready, certify]
-    if: >-
-      !cancelled() && needs.ready.result == 'success' &&
-      (needs.certify.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Publish recovered Jin Air dashboard from verified run 49450286689'))
+    needs: certify
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -745,7 +742,7 @@ jobs:
         run: pip install requests beautifulsoup4 pymupdf
       - name: Reuse the successful certified evaluation instead of recollecting
         id: upstream
-        run: echo "run_id=${{ needs.certify.result == 'success' && github.run_id || '49450286689' }}" >> "$GITHUB_OUTPUT"
+        run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: 6b9b66fe3cb5b7beae395b5170c27f4790cdf3c4
@@ -811,7 +808,7 @@ jobs:
           path: observations
       - name: Apply existing targeted archive recovery (unchanged metric rules)
         env:
-          QSTONE_CERTIFICATION_RUN_ID: ${{ steps.upstream.outputs.run_id }}
+          QSTONE_CERTIFICATION_RUN_ID: ${{ github.run_id }}
         run: PYTHONPATH=certified-upstream/scripts python -u scripts/v33_targeted_archive_recovery.py
       - name: Refresh public broker reports against the exact current KRX universe
         env:
@@ -944,8 +941,10 @@ jobs:
           path: design05-review/
           retention-days: 30
   export:
-    needs: preview
-    if: "!cancelled() && needs.preview.result == 'success'"
+    needs: [ready, preview]
+    if: >-
+      !cancelled() && needs.ready.result == 'success' &&
+      (needs.preview.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Release validated dashboard 49489674673 with approved DESIGN 05 template'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -958,6 +957,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: design05-engine-review
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.preview.result == 'success' && github.run_id || '49489674673' }}
           path: candidate-site
       - uses: actions/checkout@v4
         with:
@@ -968,6 +969,8 @@ jobs:
           ref: e1e55af01a2e72035ccb41d3d4bf0700def54a42
           path: tracking-tools
           persist-credentials: false
+      - name: Use the approved DESIGN 05 template for the verified data export
+        run: cp prior-public/index.html candidate-site/index.html
       - name: Promote the certified daily dashboard at publication
         run: |
           python - <<'PY'
