@@ -50,7 +50,7 @@ jobs:
           PY
   refresh_market:
     needs: ready
-    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Classify Jin Air as G203020 and resume certified run 49450286689')
+    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Resume Jin Air dashboard from certified run 49450286689')
     outputs:
       new_session: ${{ steps.session.outputs.new_session }}
       market_asof: ${{ steps.session.outputs.market_asof }}
@@ -589,7 +589,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_v33_official*.py' -v
       - name: Use current workflow's exact refresh artifacts
         id: refresh
-        run: echo "run_id=${{ needs.certify.result == 'success' && github.run_id || '49450286689' }}" >> "$GITHUB_OUTPUT"
+        run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-integrated-evidence
@@ -730,7 +730,7 @@ jobs:
     needs: [ready, certify]
     if: >-
       !cancelled() && needs.ready.result == 'success' &&
-      (needs.certify.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Classify Jin Air as G203020 and resume certified run 49450286689'))
+      (needs.certify.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Resume Jin Air dashboard from certified run 49450286689'))
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -745,7 +745,7 @@ jobs:
         run: pip install requests beautifulsoup4 pymupdf
       - name: Reuse the successful certified evaluation instead of recollecting
         id: upstream
-        run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+        run: echo "run_id=${{ needs.certify.result == 'success' && github.run_id || '49450286689' }}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: 6b9b66fe3cb5b7beae395b5170c27f4790cdf3c4
