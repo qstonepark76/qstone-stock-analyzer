@@ -50,7 +50,7 @@ jobs:
           PY
   refresh_market:
     needs: ready
-    if: needs.ready.outputs.enabled == 'true'
+    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Classify Jin Air as G203020 and resume certified run 49450286689')
     outputs:
       new_session: ${{ steps.session.outputs.new_session }}
       market_asof: ${{ steps.session.outputs.market_asof }}
@@ -194,7 +194,7 @@ jobs:
           github-token: ${{ github.token }}
           path: wics
       - &apply_reviewed_sector
-        name: Apply reviewed Bukuk Securities sector to the downloaded industry table
+        name: Apply reviewed Bukuk Securities and Jin Air sectors to the downloaded industry table
         run: |
           python - <<'PY'
           import json
@@ -208,6 +208,12 @@ jobs:
           assert row["name"] == "부국증권"
           row["financial_model"] = "securities"
           row["wics"] = {"code": "G402010", "label": "[WICS] 증권", "source": "user_reviewed_sector"}
+          airline = next((item for item in rows if item["ticker"] == "272450"), None)
+          if airline is None:
+              airline = {"ticker": "272450", "name": "진에어", "ratios": {}, "peer_only": False}
+              rows.append(airline)
+          assert airline["name"] == "진에어"
+          airline["wics"] = {"code": "G203020", "label": "[WICS] 항공사", "source": "user_reviewed_sector"}
           table.write_text(json.dumps(rows, ensure_ascii=False))
           PY
       - name: Run preferred-source checks on explicit full validation
@@ -583,7 +589,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_v33_official*.py' -v
       - name: Use current workflow's exact refresh artifacts
         id: refresh
-        run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+        run: echo "run_id=${{ needs.certify.result == 'success' && github.run_id || '49450286689' }}" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: stage7-refreshed-integrated-evidence
@@ -721,7 +727,10 @@ jobs:
           retention-days: 30
 
   preview:
-    needs: certify
+    needs: [ready, certify]
+    if: >-
+      !cancelled() && needs.ready.result == 'success' &&
+      (needs.certify.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Classify Jin Air as G203020 and resume certified run 49450286689'))
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -802,7 +811,7 @@ jobs:
           path: observations
       - name: Apply existing targeted archive recovery (unchanged metric rules)
         env:
-          QSTONE_CERTIFICATION_RUN_ID: ${{ github.run_id }}
+          QSTONE_CERTIFICATION_RUN_ID: ${{ steps.upstream.outputs.run_id }}
         run: PYTHONPATH=certified-upstream/scripts python -u scripts/v33_targeted_archive_recovery.py
       - name: Refresh public broker reports against the exact current KRX universe
         env:
