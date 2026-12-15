@@ -6,7 +6,7 @@ from datetime import datetime,timezone,timedelta
 import requests
 from collect import KRX_KEY,parse_rows,txt
 ROOT=Path("audit-fresh-evaluation")
-BASE={"KOSPI":"stk_isu_base_info","KOSDAQ":"ksq_isu_base_info"}
+BASE={"KOSPI":"stk_isu_base_info"}
 def read(p):return json.loads(p.read_text(encoding="utf-8"))
 def write(p,v):p.write_text(json.dumps(v,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf-8")
 def main():
