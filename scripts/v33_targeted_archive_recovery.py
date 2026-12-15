@@ -58,6 +58,12 @@ def main():
         wrows=[r for r in wrows if r.get("ticker")!=steel_ticker]
         wrows.append({"ticker":steel_ticker,"name":by[steel_ticker]["name"],"wics":wics[steel_ticker],"source_ref":wics[steel_ticker]["source_ref"]})
         write(wpath,wrows)
+    airline = by.get("272450")
+    if airline is not None:
+        assert airline["name"] == "진에어"
+        assert airline.get("wics_code") in (None, "G203020")
+        assert wics["272450"]["code"] == "G203020"
+        airline["wics_code"] = wics["272450"]["code"]
     terminal_ticker="025540"
     if terminal_ticker in by:
         assert by[terminal_ticker]["name"]=="한국단자"
