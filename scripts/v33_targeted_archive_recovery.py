@@ -144,6 +144,9 @@ def main():
     status,ranks=decide(rows,{},{"base":True,"leading":True},set(),[],policy)
     assert all(len(ranks[f])==len(rows) for f in FAMILIES)
     result=build(rows,status,ranks,wics)
+    missing_sectors=[{"ticker":t,"name":by.get(t,{}).get("name"),"wics_code":by.get(t,{}).get("wics_code"),"industry_code":by.get(t,{}).get("industry_code"),"wics_record":wics.get(t)} for t in result["sector_unclassified"]]
+    if missing_sectors:
+        print("SECTOR UNCLASSIFIED DETAILS",json.dumps(missing_sectors,ensure_ascii=False),flush=True)
     assert not result["sector_unclassified"]
     before={f:s["actual_coverage"][f] for f in FAMILIES}
     actual={f:mean(r[f]["coverage"] for r in rows) for f in FAMILIES}
