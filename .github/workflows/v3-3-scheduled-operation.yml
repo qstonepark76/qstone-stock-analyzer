@@ -50,7 +50,7 @@ jobs:
           PY
   refresh_market:
     needs: ready
-    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Resume Jin Air dashboard from certified run 49450286689')
+    if: needs.ready.outputs.enabled == 'true' && !(github.event_name == 'push' && github.event.head_commit.message == 'Resume verified 49450286689 with Jin Air in the ranking ledger')
     outputs:
       new_session: ${{ steps.session.outputs.new_session }}
       market_asof: ${{ steps.session.outputs.market_asof }}
@@ -730,13 +730,13 @@ jobs:
     needs: [ready, certify]
     if: >-
       !cancelled() && needs.ready.result == 'success' &&
-      (needs.certify.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Resume Jin Air dashboard from certified run 49450286689'))
+      (needs.certify.result == 'success' || (github.event_name == 'push' && github.event.head_commit.message == 'Resume verified 49450286689 with Jin Air in the ranking ledger'))
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e1e55af01a2e72035ccb41d3d4bf0700def54a42
+          ref: 2fd91be0d08bd41a1f60d80644b4da1eb5b39a1b
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
