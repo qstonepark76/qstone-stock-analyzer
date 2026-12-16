@@ -55,7 +55,7 @@ jobs:
       new_session: ${{ steps.session.outputs.new_session }}
       market_asof: ${{ steps.session.outputs.market_asof }}
     runs-on: ubuntu-latest
-    timeout-minutes: 85
+    timeout-minutes: 115
     steps:
       - uses: actions/checkout@v4
         with:
@@ -127,18 +127,35 @@ jobs:
           assert json.loads(Path("prior-kis/audit-fresh-kis/market.json").read_text())
           print("KIS CACHE VERIFIED", stamp)
           PY
-      - name: Confirm actual new KRX trading session
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: recovery
+          sparse-checkout: |
+            scripts/v33_session_recovery.py
+            scripts/v33_recovered_window.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install date recovery and reuse the confirmed snapshot in the market window
+        run: |
+          cp recovery/scripts/v33_session_recovery.py scripts/
+          cp recovery/scripts/v33_recovered_window.py scripts/v33_official_market_window.py
+          python -m py_compile scripts/v33_session_recovery.py scripts/v33_official_market_window.py
+      - name: Confirm actual new trading session
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[cache-check]')
         id: session
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
         run: |
-          python -u scripts/v33_official_fresh_market.py
+          python -u scripts/v33_session_recovery.py
           python - <<'PY'
           import json,os
           from datetime import date
           s=json.load(open("audit-fresh-evaluation/summary.json"))
           p=json.load(open("prior-public/manifest.json"))
+          if not s.get("asof"): raise SystemExit("Market date missing")
           current=date.fromisoformat(s["asof"])
           previous=date.fromisoformat(p["market_asof"])
           assert current>=previous, "Do not roll back a published market date"
