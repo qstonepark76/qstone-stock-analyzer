@@ -1,0 +1,379 @@
+{
+  "sha256": "31e4bd60f0827b98a6efbbff539ce68ae7572aabeed1795721e6818fc978f4fe",
+  "snapshot": {
+    "model_version": "3.3-official-v1",
+    "asof": "2026-12-15",
+    "published_at": "2026-12-16T10:04:04+09:00",
+    "official_ranking": true,
+    "point_in_time_verified": true,
+    "source_ledger_sha256": "29e55257f0b7fb0c9f1e2e0237ee176a8fe5cd204fe503a706e68e7ea88be379",
+    "strategies": {
+      "base_top15": [
+        {
+          "ticker": "439260",
+          "name": "대한조선",
+          "rank": 1,
+          "score": 72.614076,
+          "coverage_pct": 99.0,
+          "signal_close": 39550.0
+        },
+        {
+          "ticker": "483650",
+          "name": "달바글로벌",
+          "rank": 2,
+          "score": 70.65127000000001,
+          "coverage_pct": 99.0,
+          "signal_close": 146900.0
+        },
+        {
+          "ticker": "071970",
+          "name": "HD현대마린엔진",
+          "rank": 3,
+          "score": 69.641601,
+          "coverage_pct": 99.0,
+          "signal_close": 40600.0
+        },
+        {
+          "ticker": "100840",
+          "name": "SNT에너지",
+          "rank": 4,
+          "score": 69.524418,
+          "coverage_pct": 99.0,
+          "signal_close": 26900.0
+        },
+        {
+          "ticker": "005690",
+          "name": "파미셀",
+          "rank": 5,
+          "score": 66.75519600000001,
+          "coverage_pct": 95.0,
+          "signal_close": 9280.0
+        },
+        {
+          "ticker": "062040",
+          "name": "산일전기",
+          "rank": 6,
+          "score": 66.53031200000001,
+          "coverage_pct": 99.0,
+          "signal_close": 130700.0
+        },
+        {
+          "ticker": "278470",
+          "name": "에이피알",
+          "rank": 7,
+          "score": 65.803388,
+          "coverage_pct": 99.0,
+          "signal_close": 302500.0
+        },
+        {
+          "ticker": "064350",
+          "name": "현대로템",
+          "rank": 8,
+          "score": 65.03534400000002,
+          "coverage_pct": 99.0,
+          "signal_close": 69000.0
+        },
+        {
+          "ticker": "030190",
+          "name": "NICE평가정보",
+          "rank": 9,
+          "score": 64.70076599999999,
+          "coverage_pct": 99.0,
+          "signal_close": 17780.0
+        },
+        {
+          "ticker": "017960",
+          "name": "한국카본",
+          "rank": 10,
+          "score": 64.29332299999999,
+          "coverage_pct": 99.0,
+          "signal_close": 13090.0
+        },
+        {
+          "ticker": "000640",
+          "name": "동아제약",
+          "rank": 11,
+          "score": 64.06639999999999,
+          "coverage_pct": 97.0,
+          "signal_close": 107200.0
+        },
+        {
+          "ticker": "003160",
+          "name": "디아이",
+          "rank": 12,
+          "score": 64.040836,
+          "coverage_pct": 99.0,
+          "signal_close": 28000.0
+        },
+        {
+          "ticker": "103590",
+          "name": "일진전기",
+          "rank": 13,
+          "score": 63.690661000000006,
+          "coverage_pct": 99.0,
+          "signal_close": 60200.0
+        },
+        {
+          "ticker": "462870",
+          "name": "시프트업",
+          "rank": 14,
+          "score": 62.81419599999999,
+          "coverage_pct": 99.0,
+          "signal_close": 29600.0
+        },
+        {
+          "ticker": "207940",
+          "name": "삼성바이오로직스",
+          "rank": 15,
+          "score": 62.68833399999998,
+          "coverage_pct": 99.0,
+          "signal_close": 1425000.0
+        }
+      ],
+      "leading_top15": [
+        {
+          "ticker": "006120",
+          "name": "SK디스커버리",
+          "rank": 1,
+          "score": 61.935570999999996,
+          "coverage_pct": 100.0,
+          "signal_close": 66300.0
+        },
+        {
+          "ticker": "006400",
+          "name": "삼성SDI",
+          "rank": 2,
+          "score": 61.356222,
+          "coverage_pct": 100.0,
+          "signal_close": 477000.0
+        },
+        {
+          "ticker": "181710",
+          "name": "NHN",
+          "rank": 3,
+          "score": 61.04439000000001,
+          "coverage_pct": 100.0,
+          "signal_close": 64100.0
+        },
+        {
+          "ticker": "161390",
+          "name": "한국타이어앤테크놀로지",
+          "rank": 4,
+          "score": 60.40269399999999,
+          "coverage_pct": 100.0,
+          "signal_close": 63700.0
+        },
+        {
+          "ticker": "003160",
+          "name": "디아이",
+          "rank": 5,
+          "score": 60.384543,
+          "coverage_pct": 100.0,
+          "signal_close": 28000.0
+        },
+        {
+          "ticker": "036460",
+          "name": "한국가스공사",
+          "rank": 6,
+          "score": 60.024136,
+          "coverage_pct": 100.0,
+          "signal_close": 36400.0
+        },
+        {
+          "ticker": "006650",
+          "name": "대한유화",
+          "rank": 7,
+          "score": 59.87593500000001,
+          "coverage_pct": 100.0,
+          "signal_close": 86700.0
+        },
+        {
+          "ticker": "361610",
+          "name": "SK아이이테크놀로지",
+          "rank": 8,
+          "score": 59.784333000000004,
+          "coverage_pct": 94.0,
+          "signal_close": 10850.0
+        },
+        {
+          "ticker": "029460",
+          "name": "케이씨",
+          "rank": 9,
+          "score": 59.61598599999999,
+          "coverage_pct": 94.0,
+          "signal_close": 57000.0
+        },
+        {
+          "ticker": "030190",
+          "name": "NICE평가정보",
+          "rank": 10,
+          "score": 59.548504,
+          "coverage_pct": 100.0,
+          "signal_close": 17780.0
+        },
+        {
+          "ticker": "071970",
+          "name": "HD현대마린엔진",
+          "rank": 11,
+          "score": 59.516413,
+          "coverage_pct": 100.0,
+          "signal_close": 40600.0
+        },
+        {
+          "ticker": "093370",
+          "name": "후성",
+          "rank": 12,
+          "score": 57.624499,
+          "coverage_pct": 100.0,
+          "signal_close": 9330.0
+        },
+        {
+          "ticker": "005070",
+          "name": "코스모신소재",
+          "rank": 13,
+          "score": 57.539370999999996,
+          "coverage_pct": 94.0,
+          "signal_close": 35850.0
+        },
+        {
+          "ticker": "064400",
+          "name": "LG씨엔에스",
+          "rank": 14,
+          "score": 56.805414999999996,
+          "coverage_pct": 100.0,
+          "signal_close": 93900.0
+        },
+        {
+          "ticker": "453340",
+          "name": "현대그린푸드",
+          "rank": 15,
+          "score": 56.76677,
+          "coverage_pct": 100.0,
+          "signal_close": 20450.0
+        }
+      ],
+      "combined_top15": [
+        {
+          "ticker": "071970",
+          "name": "HD현대마린엔진",
+          "rank": 1,
+          "score": 65.5915258,
+          "coverage_pct": 99.4,
+          "signal_close": 40600.0
+        },
+        {
+          "ticker": "100840",
+          "name": "SNT에너지",
+          "rank": 2,
+          "score": 62.67249679999999,
+          "coverage_pct": 99.4,
+          "signal_close": 26900.0
+        },
+        {
+          "ticker": "030190",
+          "name": "NICE평가정보",
+          "rank": 3,
+          "score": 62.6398612,
+          "coverage_pct": 99.4,
+          "signal_close": 17780.0
+        },
+        {
+          "ticker": "003160",
+          "name": "디아이",
+          "rank": 4,
+          "score": 62.578318800000005,
+          "coverage_pct": 99.4,
+          "signal_close": 28000.0
+        },
+        {
+          "ticker": "439260",
+          "name": "대한조선",
+          "rank": 5,
+          "score": 62.46970519999999,
+          "coverage_pct": 99.4,
+          "signal_close": 39550.0
+        },
+        {
+          "ticker": "029460",
+          "name": "케이씨",
+          "rank": 6,
+          "score": 61.18172919999999,
+          "coverage_pct": 94.6,
+          "signal_close": 57000.0
+        },
+        {
+          "ticker": "453340",
+          "name": "현대그린푸드",
+          "rank": 7,
+          "score": 59.4479546,
+          "coverage_pct": 99.4,
+          "signal_close": 20450.0
+        },
+        {
+          "ticker": "483650",
+          "name": "달바글로벌",
+          "rank": 8,
+          "score": 59.39307960000001,
+          "coverage_pct": 99.4,
+          "signal_close": 146900.0
+        },
+        {
+          "ticker": "000640",
+          "name": "동아제약",
+          "rank": 9,
+          "score": 59.07439479999999,
+          "coverage_pct": 98.19999999999999,
+          "signal_close": 107200.0
+        },
+        {
+          "ticker": "006650",
+          "name": "대한유화",
+          "rank": 10,
+          "score": 59.00008740000001,
+          "coverage_pct": 99.4,
+          "signal_close": 86700.0
+        },
+        {
+          "ticker": "006120",
+          "name": "SK디스커버리",
+          "rank": 11,
+          "score": 58.9621798,
+          "coverage_pct": 99.4,
+          "signal_close": 66300.0
+        },
+        {
+          "ticker": "207940",
+          "name": "삼성바이오로직스",
+          "rank": 12,
+          "score": 58.71938879999999,
+          "coverage_pct": 99.4,
+          "signal_close": 1425000.0
+        },
+        {
+          "ticker": "181710",
+          "name": "NHN",
+          "rank": 13,
+          "score": 58.090461000000005,
+          "coverage_pct": 99.4,
+          "signal_close": 64100.0
+        },
+        {
+          "ticker": "103590",
+          "name": "일진전기",
+          "rank": 14,
+          "score": 58.086993,
+          "coverage_pct": 99.4,
+          "signal_close": 60200.0
+        },
+        {
+          "ticker": "192080",
+          "name": "더블유게임즈",
+          "rank": 15,
+          "score": 57.97325939999999,
+          "coverage_pct": 99.4,
+          "signal_close": 60000.0
+        }
+      ]
+    }
+  }
+}
