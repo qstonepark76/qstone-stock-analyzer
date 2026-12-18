@@ -780,8 +780,26 @@ jobs:
           mkdir -p prior-admission
           cp -r audit-strategy-b prior-admission/
           python -u scripts/v33_stage7_strategy_ranks.py
+      - name: Certify publishable TOP15 before automatic release
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          folder=Path("audit-stage7-strategies")
+          ranks=json.loads(Path("audit-strategy-b/eligible_ranks.json").read_text())
+          assert ranks["official_ranking"]
+          d=json.loads((folder/"rankings.json").read_text())
+          for family in ("base","leading","combined"):
+              ordered=ranks["records"][family]
+              assert ordered[:15]==d["top"][family]
+              eligible=[x for x in ordered if 90 < x["coverage"] <= 100][:15]
+              assert len(eligible)==15
+              print("RECOMMENDATION FILTER",family,[(x["ticker"],x["coverage"]) for x in ordered[:15] if x not in eligible])
+              d["top"][family]=[dict(x,rank=i) for i,x in enumerate(eligible,1)]
+          (folder/"approved-top15.json").write_text(json.dumps(dict(asof=ranks["asof"],top=d["top"]),ensure_ascii=False,allow_nan=False))
+          PY
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: success()
         with:
           name: stage7-refreshed-final-certification
           overwrite: true
@@ -927,13 +945,10 @@ jobs:
           d=json.loads(path.read_text())
           ranks=json.loads(Path("certification/audit-strategy-b/eligible_ranks.json").read_text())
           assert ranks["official_ranking"] and ranks["asof"]==d["market_asof"]
+          approved=json.loads(Path("certification/audit-stage7-strategies/approved-top15.json").read_text())
+          assert approved["asof"]==d["market_asof"]
           for family in ("base","leading","combined"):
-              ordered=ranks["records"][family]
-              assert ordered[:15]==d["top"][family]
-              eligible=[x for x in ordered if 90 < x["coverage"] <= 100][:15]
-              assert len(eligible)==15
-              print("RECOMMENDATION FILTER",family,[(x["ticker"],x["coverage"]) for x in ordered[:15] if x not in eligible])
-              d["top"][family]=[dict(x,rank=i) for i,x in enumerate(eligible,1)]
+              d["top"][family]=approved["top"][family]
           print("REIT SECTOR",[(r["name"],r["sector"]) for r in d["records"] if r["ticker"]=="448730"])
           path.write_text(json.dumps(d,ensure_ascii=False,allow_nan=False))
           PY
