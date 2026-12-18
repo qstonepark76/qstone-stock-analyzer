@@ -164,6 +164,8 @@ jobs:
               print("new_session="+str(new).lower(),file=f)
               print("market_asof="+current.isoformat(),file=f)
           print("DAILY SESSION",current,"prior",previous,"new",new)
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary:
+              print(f"Requested {s.get('requested_latest_date')} · Confirmed {current} · Published {previous} · New session {new}",file=summary)
           PY
       - name: Prepare only a newly confirmed market session
         if: steps.session.outputs.new_session == 'true'
