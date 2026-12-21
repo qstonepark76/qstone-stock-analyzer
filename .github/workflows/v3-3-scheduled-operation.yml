@@ -11,10 +11,6 @@ on:
         required: false
         type: boolean
         default: false
-  schedule:
-    - cron: '0 22 * * 0-4' # 07:00 KST; collect the prior trading session
-    - cron: '30 22 * * 0-4' # 07:30 KST retry; unchanged sessions skip
-    - cron: '0 23 * * 0-4' # 08:00 KST retry; unchanged sessions skip
 permissions:
   contents: read
   actions: read
@@ -48,773 +44,8 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("enabled="+str(enabled).lower(),file=f)
           print("PUBLISHED BASELINE READY",m["market_asof"])
           PY
-  refresh_market:
-    needs: ready
-    if: needs.ready.outputs.enabled == 'true'
-    outputs:
-      new_session: ${{ steps.session.outputs.new_session }}
-      market_asof: ${{ steps.session.outputs.market_asof }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 115
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 6b9b66fe3cb5b7beae395b5170c27f4790cdf3c4
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install requests beautifulsoup4
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-integrated
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: frozen
-      - name: Load the last published session before expensive collection
-        uses: actions/checkout@v4
-        with:
-          ref: v33-public-site
-          path: prior-public
-          persist-credentials: false
-      - name: Find the last published KIS cache artifact
-        id: prior_kis
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python - <<'PY'
-          import json,os,urllib.request
-          from pathlib import Path
-          manifest=json.loads(Path("prior-public/manifest.json").read_text())
-          dashboard = json.loads(Path("prior-public/data/v33-dashboard.json").read_text())
-          source = dashboard.get("validation") or {}
-          candidates = [manifest.get("validated_run")]
-          if dashboard.get("market_asof") == manifest["market_asof"]:
-              candidates.insert(0, source.get("source_market_artifact_run_id"))
-          found = ""
-          for run_id in dict.fromkeys(str(value) for value in candidates if value):
-              if not run_id.isdigit():
-                  continue
-              url = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}/artifacts?per_page=100"
-              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
-              try:
-                  with urllib.request.urlopen(req, timeout=20) as response:
-                      artifacts = json.load(response).get("artifacts", [])
-              except (ValueError, OSError) as error:
-                  print("KIS cache lookup failed", run_id, type(error).__name__)
-                  continue
-              if any(item.get("name") == "stage7-refreshed-market-input" and not item.get("expired") for item in artifacts):
-                  found = run_id
-                  break
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("run_id="+found,file=f)
-          print("PUBLISHED KIS CACHE RUN",found or "none")
-          PY
-      - uses: actions/download-artifact@v4
-        if: steps.prior_kis.outputs.run_id != ''
-        with:
-          name: stage7-refreshed-market-input
-          run-id: ${{ steps.prior_kis.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: prior-kis
-      - name: Check cache download without collecting a new session
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cache-check]')
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          stamp = json.loads(Path("prior-public/manifest.json").read_text())["market_asof"]
-          assert json.loads(Path("prior-kis/audit-fresh-evaluation/summary.json").read_text())["asof"] == stamp
-          assert json.loads(Path("prior-kis/audit-fresh-kis/market.json").read_text())
-          print("KIS CACHE VERIFIED", stamp)
-          PY
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          path: recovery
-          sparse-checkout: |
-            scripts/v33_session_recovery.py
-            scripts/v33_recovered_window.py
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Install date recovery and reuse the confirmed snapshot in the market window
-        run: |
-          cp recovery/scripts/v33_session_recovery.py scripts/
-          cp recovery/scripts/v33_recovered_window.py scripts/v33_official_market_window.py
-          python -m py_compile scripts/v33_session_recovery.py scripts/v33_official_market_window.py
-      - name: Confirm actual new trading session
-        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[cache-check]')
-        id: session
-        env:
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: |
-          python -u scripts/v33_session_recovery.py
-          python - <<'PY'
-          import json,os
-          from datetime import date
-          s=json.load(open("audit-fresh-evaluation/summary.json"))
-          p=json.load(open("prior-public/manifest.json"))
-          if not s.get("asof"): raise SystemExit("Market date missing")
-          current=date.fromisoformat(s["asof"])
-          previous=date.fromisoformat(p["market_asof"])
-          assert current>=previous, "Do not roll back a published market date"
-          new=current>previous
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              print("new_session="+str(new).lower(),file=f)
-              print("market_asof="+current.isoformat(),file=f)
-          print("DAILY SESSION",current,"prior",previous,"new",new)
-          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary:
-              print(f"Requested {s.get('requested_latest_date')} · Confirmed {current} · Published {previous} · New session {new}",file=summary)
-          PY
-      - name: Prepare only a newly confirmed market session
-        if: steps.session.outputs.new_session == 'true'
-        env:
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-        run: |
-          python -u scripts/v33_official_security_master.py
-          python -u scripts/v33_official_market_window.py
-      - name: Test exact-session KIS chart history serialization
-        if: ${{ steps.session.outputs.new_session == 'true' && github.event_name == 'workflow_dispatch' && inputs.full_validation }}
-        run: |
-          python -m py_compile scripts/leading_market_inputs.py
-          python -m unittest discover -s tests -p test_leading_market_inputs_history.py -v
-      - name: Recollect exact-session adjusted prices and investor flows
-        if: steps.session.outputs.new_session == 'true'
-        env:
-          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: |
-          reuse_args=()
-          if test -f prior-kis/audit-fresh-kis/market.json; then
-            reuse_args+=(--reuse-from prior-kis/audit-fresh-kis/market.json)
-          fi
-          python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source "${reuse_args[@]}"
-      - uses: actions/upload-artifact@v4
-        if: success() && steps.session.outputs.new_session == 'true'
-        with:
-          name: stage7-refreshed-market-input
-          overwrite: true
-          path: |
-            audit-fresh-evaluation/
-            fresh-market-input/
-            audit-fresh-kis/
-          retention-days: 30
-  refresh_forecast:
-    needs: refresh_market
-    if: needs.refresh_market.outputs.new_session == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 6b9b66fe3cb5b7beae395b5170c27f4790cdf3c4
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install requests beautifulsoup4 pymupdf
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage7-refreshed-market-input
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: seven-naver-forecast
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: naver
-      - uses: actions/download-artifact@v4
-        with:
-          name: seven-industry-forecast
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: industry
-      - uses: actions/download-artifact@v4
-        with:
-          name: wics-valuation-recovery-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: wics
-      - &apply_reviewed_sector
-        name: Apply reviewed issuer sectors including Samsung FN REIT
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          table = Path("wics/raw_records.json")
-          rows = json.loads(table.read_text())
-          row = next((item for item in rows if item["ticker"] == "001270"), None)
-          if row is None:
-              row = {"ticker": "001270", "name": "부국증권", "ratios": {}, "peer_only": False}
-              rows.append(row)
-          assert row["name"] == "부국증권"
-          row["financial_model"] = "securities"
-          row["wics"] = {"code": "G402010", "label": "[WICS] 증권", "source": "user_reviewed_sector"}
-          airline = next((item for item in rows if item["ticker"] == "272450"), None)
-          if airline is None:
-              airline = {"ticker": "272450", "name": "진에어", "ratios": {}, "peer_only": False}
-              rows.append(airline)
-          assert airline["name"] == "진에어"
-          airline["wics"] = {"code": "G203020", "label": "[WICS] 항공사", "source": "user_reviewed_sector"}
-          reit = next((item for item in rows if item["ticker"] == "448730"), None)
-          if reit is None:
-              reit = {"ticker": "448730", "name": "삼성FN리츠", "ratios": {}, "peer_only": False}
-              rows.append(reit)
-          reit.update(peer_only=False, financial_model=None, wics={"code":"G405020","label":"[WICS] 부동산","source":"user_reviewed_sector"})
-          table.write_text(json.dumps(rows, ensure_ascii=False))
-          PY
-      - name: Run preferred-source checks on explicit full validation
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
-        run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_preferred_sources.py -v
-      - name: Collect Naver forecasts first and supplement missing fields from KIS
-        env:
-          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: python -u scripts/v33_unified_sources.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: stage7-refreshed-forecast-input
-          overwrite: true
-          path: audit-unified-sources/
-          retention-days: 30
-  refreshed_integrated_audit:
-    needs: [refresh_market, refresh_forecast]
-    env:
-      EXPECTED_MARKET_ASOF: ${{ needs.refresh_market.outputs.market_asof }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 6b9b66fe3cb5b7beae395b5170c27f4790cdf3c4
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install requests beautifulsoup4 pymupdf
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage7-refreshed-market-input
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage7-refreshed-forecast-input
-          path: audit-unified-sources
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-official-fresh-dart
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: dart-resume
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-official-fresh-market
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: dart-resume-market
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-official-fresh-integrated-diagnostic
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: prior-integration
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-integrated
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: frozen
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-industry-margin-recovery-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: observations
-      - uses: actions/download-artifact@v4
-        with:
-          name: wics-valuation-recovery-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: wics
-      - *apply_reviewed_sector
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-financial-expanded-source
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: expanded
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-regulatory
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: regulatory
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-roadmap-outlook-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: roadmap
-      - uses: actions/download-artifact@v4
-        with:
-          name: v33-merged-peer-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: reuse-peers
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-stage5-margin-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: prior
-      - uses: actions/download-artifact@v4
-        with:
-          name: seven-report-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: reports
-      - uses: actions/download-artifact@v4
-        with:
-          name: six-resume-quarterly
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: resume
-      - uses: actions/download-artifact@v4
-        with:
-          name: six-resume-price
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: resume-price
-      - name: Run pinned model contract checks on explicit full validation
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
-        run: |
-          python -m py_compile scripts/v33_latest_*.py scripts/v33_unified_*.py scripts/v33_official_fresh_dart.py
-          python -m unittest discover -s tests -p 'test_v33_official*.py' -v
-      - name: Restore validated raw checkpoints and reparse current forecasts
-        run: |
-          mkdir -p resume/price_raw
-          if test -d resume-price/price_raw; then cp -a resume-price/price_raw/. resume/price_raw/; fi
-          python -u scripts/v33_latest_forecast_reparse.py
-      - name: Recompute dated annual fundamentals and verified issuer classification
-        env:
-          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          p=Path("scripts/v33_official_fresh_dart.py")
-          s=p.read_text()
-          key='    if ((ticker, corp, name) != ("001270",'
-          assert s.count(key)==1
-          s=s.replace(key,'''    if ticker == "448730" and corp and name.upper() == "삼성FN리츠":
-                  assert record["status"] == "master_received" and master["ticker"] == ticker
-                  assert master["share_type"] == "보통주" and market["name"] == name
-                  return dict(financial_model=None, corp_code=corp, industry_classification="부동산",
-                              classification_basis="user_reviewed_real_estate", source="DART corporation map + KRX security master",
-                              retrieved_at=datetime.now(timezone.utc).isoformat())
-          '''+key)
-          p.write_text(s)
-          PY
-          python -u scripts/v33_official_fresh_dart.py
-      - name: Initial same-session integrated scoring
-        run: |
-          python -u scripts/v33_unified_engine.py
-          cp -r audit-unified-engine prior-b
-      - name: Recover four priority indicators with same-session evidence
-        env:
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: |
-          python -u scripts/v33_unified_priority_four.py
-          python -u scripts/v33_unified_engine.py
-          mkdir -p prior-four
-          cp -r audit-unified-four audit-unified-engine prior-four/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stage7-refreshed-four
-          overwrite: true
-          path: |
-            audit-unified-four/
-            audit-unified-engine/
-            audit-fresh-dart/
-          retention-days: 30
-      - name: Check whether recovery is needed after current-session scoring
-        id: recovery_gate
-        run: |
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          p=Path("audit-unified-engine/summary.json")
-          s=json.loads(p.read_text(encoding="utf-8"))
-          coverage=s.get("actual_coverage",{})
-          families=("base","leading","combined")
-          values={k:coverage.get(k) for k in families}
-          passed=all(isinstance(values[k],(int,float)) and values[k]>90 for k in families)
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_recovery="+str(not passed).lower(),file=f)
-          print("RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_recovery":not passed},ensure_ascii=False))
-          PY
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-direct-fundamental-score-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: naver-fundamentals
-      - name: Stage current scores for the archive-only coverage check
-        if: steps.recovery_gate.outputs.needs_recovery == 'true'
-        run: |
-          mkdir -p base
-          cp prior-four/audit-unified-engine/records.json base/records.json
-          cp prior-four/audit-unified-engine/summary.json base/summary.json
-      - name: Reuse approved archive evidence before live base recovery
-        if: steps.recovery_gate.outputs.needs_recovery == 'true'
-        run: python -u scripts/v33_archive_reuse.py
-      - name: Check whether live base recovery is still needed after archive replay
-        id: archive_probe
-        if: steps.recovery_gate.outputs.needs_recovery == 'true'
-        run: |
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          s=json.loads(Path("base/summary.json").read_text(encoding="utf-8"))
-          coverage=s.get("actual_coverage",{})
-          families=("base","leading","combined")
-          values={k:coverage.get(k) for k in families}
-          passed=all(isinstance(values[k],(int,float)) and values[k]>90 for k in families)
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_base_recovery="+str(not passed).lower(),file=f)
-          print("ARCHIVE-ONLY RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_base_recovery":not passed},ensure_ascii=False))
-          PY
-      - name: Recover remaining base score gaps under the original hierarchy
-        if: steps.recovery_gate.outputs.needs_recovery == 'true' && steps.archive_probe.outputs.needs_base_recovery == 'true'
-        env:
-          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
-        run: |
-          python -u scripts/v33_unified_base_recovery.py
-          cp audit-unified-base-recovery/records.json base/records.json
-          cp audit-unified-base-recovery/summary.json base/summary.json
-      - name: Preserve archive-passing scores without live base recovery
-        if: steps.recovery_gate.outputs.needs_recovery == 'true' && steps.archive_probe.outputs.needs_base_recovery == 'false'
-        run: |
-          mkdir -p audit-unified-base-recovery
-          cp base/records.json audit-unified-base-recovery/records.json
-          cp base/summary.json audit-unified-base-recovery/summary.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          p=Path("audit-unified-base-recovery/summary.json")
-          s=json.loads(p.read_text(encoding="utf-8"))
-          s["threshold_recovery"]={"skipped":True,"reason":"archive replay brought base, leading, and combined coverage above 90%"}
-          p.write_text(json.dumps(s,ensure_ascii=False,allow_nan=False),encoding="utf-8")
-          shutil_path=Path("base/summary.json")
-          shutil_path.write_text(p.read_text(encoding="utf-8"),encoding="utf-8")
-          PY
-      - name: Preserve the passing current-session scores without rerunning gap recovery
-        if: steps.recovery_gate.outputs.needs_recovery == 'false'
-        run: |
-          mkdir -p audit-unified-base-recovery
-          python - <<'PY'
-          import json,shutil
-          from pathlib import Path
-          src=Path("prior-four/audit-unified-engine")
-          dst=Path("audit-unified-base-recovery")
-          for name in ("records.json","summary.json"):
-              shutil.copy2(src/name,dst/name)
-          p=dst/"summary.json"
-          s=json.loads(p.read_text(encoding="utf-8"))
-          s["threshold_recovery"]={"skipped":True,"reason":"base, leading, and combined coverage each exceed 90% after current-session scoring"}
-          p.write_text(json.dumps(s,ensure_ascii=False,allow_nan=False),encoding="utf-8")
-          Path("base").mkdir(exist_ok=True)
-          shutil.copy2(dst/"records.json",Path("base/records.json"))
-          shutil.copy2(p,Path("base/summary.json"))
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stage7-refreshed-base
-          overwrite: true
-          path: audit-unified-base-recovery/
-          retention-days: 30
-      - name: Check archive-reuse code on explicit full validation
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
-        run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_v33_archive_reuse.py -v
-      - name: Recompute existing archived observations after live base recovery
-        if: steps.recovery_gate.outputs.needs_recovery == 'true' && steps.archive_probe.outputs.needs_base_recovery == 'true'
-        run: python -u scripts/v33_archive_reuse.py
-      - name: Record that archived-observation replay was skipped after the coverage gate
-        if: steps.recovery_gate.outputs.needs_recovery == 'false'
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          p=Path("base/summary.json")
-          s=json.loads(p.read_text(encoding="utf-8"))
-          record={"skipped":True,"reason":"all mandatory coverage families already exceed 90%","actual_coverage":s.get("actual_coverage",{})}
-          Path("base/archive_reuse.json").write_text(json.dumps(record,ensure_ascii=False,allow_nan=False),encoding="utf-8")
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stage7-archive-reuse
-          path: base/archive_reuse.json
-          retention-days: 30
-      - name: Recheck all required coverage after archive replay
-        id: six_gate
-        run: |
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          s=json.loads(Path("base/summary.json").read_text(encoding="utf-8"))
-          coverage=s.get("actual_coverage",{})
-          families=("base","leading","combined")
-          values={k:coverage.get(k) for k in families}
-          passed=all(isinstance(values[k],(int,float)) and values[k]>90 for k in families)
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("needs_six_recovery="+str(not passed).lower(),file=f)
-          print("POST-ARCHIVE RECOVERY GATE",json.dumps({"coverage":values,"strict_over_90":passed,"needs_six_recovery":not passed},ensure_ascii=False))
-          PY
-      - name: Apply approved six recovery lanes and recalculate full scores
-        if: steps.six_gate.outputs.needs_six_recovery == 'true'
-        env:
-          QSTONE_SIX_LANE: all
-          DART_AUTH_KEY: ${{ secrets.DART_AUTH_KEY }}
-          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: python -u scripts/v33_unified_six_recovery.py
-      - name: Keep the passing integrated ledger without repeating six recovery lanes
-        if: steps.six_gate.outputs.needs_six_recovery == 'false'
-        run: |
-          mkdir -p audit-unified-six
-          cp base/records.json audit-unified-six/records.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          s=json.loads(Path("base/summary.json").read_text(encoding="utf-8"))
-          s.update(lane="coverage_gate_skip",priority_slots={},note="Recovery lanes skipped because all mandatory coverage families already exceed 90%; current-session scoring and final rank/grade audit remain active.")
-          Path("audit-unified-six/summary.json").write_text(json.dumps(s,ensure_ascii=False,allow_nan=False),encoding="utf-8")
-          PY
-      - name: Check newest confirmed market session separately from score ledger
-        env:
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-        run: |
-          mkdir -p latest-confirmation
-          cp -r frozen latest-confirmation/
-          cd latest-confirmation
-          python -u ../scripts/v33_official_fresh_market.py
-          python - <<'PY'
-          import json,os
-          fresh=json.load(open("audit-fresh-evaluation/summary.json"))
-          evaluated=json.load(open("../audit-fresh-evaluation/summary.json"))
-          expected=os.environ["EXPECTED_MARKET_ASOF"]
-          assert fresh["asof"] == evaluated["asof"] == expected, (fresh["asof"], evaluated["asof"], expected)
-          print("CURRENT SESSION MATCH", fresh["asof"])
-          PY
-      - name: Audit final scores, identities, evidence and rank eligibility
-        run: python -u scripts/v33_latest_integrated_gate.py
-      - name: Enforce strictly-over-90 required coverage before certification
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          s=json.loads(Path("audit-unified-six/summary.json").read_text(encoding="utf-8"))
-          coverage=s.get("actual_coverage",{})
-          families=("base","leading","combined")
-          values={k:coverage.get(k) for k in families}
-          passed=all(isinstance(values[k],(int,float)) and values[k]>90 for k in families)
-          print("RELEASE COVERAGE GATE",json.dumps({"coverage":values,"strict_over_90":passed},ensure_ascii=False))
-          assert passed, "Each required coverage family must be strictly above 90%"
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: stage7-refreshed-integrated-evidence
-          overwrite: true
-          path: |
-            audit-latest-gate/
-            audit-unified-six/
-            latest-confirmation/audit-fresh-evaluation/summary.json
-            audit-unified-sources/
-            audit-unified-engine/
-            audit-fresh-dart/
-          retention-days: 30
-
-  certify:
-    needs: [refreshed_integrated_audit, refresh_market]
-    outputs:
-      market_asof: ${{ needs.refresh_market.outputs.market_asof }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 6b9b66fe3cb5b7beae395b5170c27f4790cdf3c4
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: pip install requests beautifulsoup4 pymupdf
-      - name: Run pinned certification checks on explicit full validation
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
-        run: |
-          python -m py_compile scripts/v33_final_eligibility_certification.py
-          python -m unittest discover -s tests -p 'test_v33_official*.py' -v
-      - name: Use current workflow's exact refresh artifacts
-        id: refresh
-        run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage7-refreshed-integrated-evidence
-          run-id: ${{ steps.refresh.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: integration
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage7-refreshed-four
-          run-id: ${{ steps.refresh.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: four
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage7-refreshed-base
-          run-id: ${{ steps.refresh.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: base
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage7-refreshed-market-input
-          run-id: ${{ steps.refresh.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: market
-      - uses: actions/download-artifact@v4
-        with:
-          name: leading-industry-margin-recovery-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: observations
-      - uses: actions/download-artifact@v4
-        with:
-          name: wics-valuation-recovery-evidence
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: wics
-      - *apply_reviewed_sector
-      - uses: actions/download-artifact@v4
-        with:
-          name: final-eight-integrated
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: frozen
-      - name: Confirm current market snapshot, without replacing evaluated prices
-        env:
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-          EXPECTED_MARKET_ASOF: ${{ needs.refresh_market.outputs.market_asof }}
-        run: |
-          mkdir -p latest-confirmation
-          cp -r frozen latest-confirmation/
-          cd latest-confirmation
-          python -u ../scripts/v33_official_fresh_market.py
-          python - <<'PY'
-          import json,os
-          fresh=json.load(open("audit-fresh-evaluation/summary.json"))
-          evaluated=json.load(open("../market/audit-fresh-evaluation/summary.json"))
-          expected=os.environ["EXPECTED_MARKET_ASOF"]
-          assert fresh["asof"] == evaluated["asof"] == expected, (fresh["asof"], evaluated["asof"], expected)
-          print("CURRENT SESSION MATCH", fresh["asof"])
-          PY
-      - name: Certify objective data errors, issuer identity and current-session market only
-        run: python -u scripts/v33_final_eligibility_certification.py
-      - uses: actions/download-artifact@v4
-        with:
-          name: six-resume-quarterly
-          run-id: 47534527898
-          github-token: ${{ github.token }}
-          path: resume-quarterly
-      - name: Record immutable integrated and market artifact provenance
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REFRESH_RUN_ID: ${{ steps.refresh.outputs.run_id }}
-        run: |
-          python - <<'PY'
-          import json, os, urllib.request
-          repo=os.environ["GITHUB_REPOSITORY"]
-          run_id=int(os.environ["REFRESH_RUN_ID"])
-          url=f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100"
-          req=urllib.request.Request(url,headers={
-              "Authorization":"Bearer "+os.environ["GH_TOKEN"],
-              "Accept":"application/vnd.github+json",
-              "X-GitHub-Api-Version":"2022-11-28",
-          })
-          with urllib.request.urlopen(req,timeout=30) as response:
-              artifacts=json.load(response).get("artifacts",[])
-          wanted={
-              "integration":"stage7-refreshed-integrated-evidence",
-              "market":"stage7-refreshed-market-input",
-          }
-          result={}
-          for key,name in wanted.items():
-              matches=[x for x in artifacts if x.get("name")==name]
-              if len(matches)!=1:
-                  raise SystemExit(f"Expected one {name} artifact in run {run_id}; found {len(matches)}")
-              item=matches[0]
-              if item.get("expired"):
-                  raise SystemExit(f"Required artifact expired: {name}")
-              result[key]={
-                  "run_id":run_id,
-                  "id":item["id"],
-                  "name":name,
-                  "expired":bool(item.get("expired")),
-                  "created_at":item.get("created_at"),
-                  "size_in_bytes":item.get("size_in_bytes"),
-              }
-          assert result["integration"]["run_id"]==result["market"]["run_id"]
-          with open("artifact-metadata.json","w",encoding="utf-8") as f:
-              json.dump(result,f,ensure_ascii=False,indent=2)
-          print("ARTIFACT PROVENANCE",json.dumps(result,ensure_ascii=False),flush=True)
-          PY
-      - name: Prepare final policy certification output
-        run: |
-          cp -r audit-final-eligibility certification
-          cp artifact-metadata.json certification/artifact-metadata.json
-      - name: Check eligibility policy on explicit full validation
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_validation }}
-        run: PYTHONPATH=scripts python -m unittest discover -s tests -p 'test_v33_strategy_eligibility_b.py' -v
-      - name: Apply external-data default eligibility and unchanged score contract
-        run: python -u scripts/v33_strategy_eligibility_b.py
-      - name: Verify factor TOP10, core TOP15, sector TOP5 and all grades on refreshed ledger
-        run: |
-          mkdir -p prior-admission
-          cp -r audit-strategy-b prior-admission/
-          python -u scripts/v33_stage7_strategy_ranks.py
-      - name: Certify publishable TOP15 before automatic release
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          folder=Path("audit-stage7-strategies")
-          ranks=json.loads(Path("audit-strategy-b/eligible_ranks.json").read_text())
-          assert ranks["official_ranking"]
-          d=json.loads((folder/"rankings.json").read_text())
-          for family in ("base","leading","combined"):
-              ordered=ranks["records"][family]
-              assert ordered[:15]==d["top"][family]
-              eligible=[x for x in ordered if 90 < x["coverage"] <= 100][:15]
-              assert len(eligible)==15
-              print("RECOMMENDATION FILTER",family,[(x["ticker"],x["coverage"]) for x in ordered[:15] if x not in eligible])
-              d["top"][family]=[dict(x,rank=i) for i,x in enumerate(eligible,1)]
-          (folder/"approved-top15.json").write_text(json.dumps(dict(asof=ranks["asof"],top=d["top"]),ensure_ascii=False,allow_nan=False))
-          PY
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: stage7-refreshed-final-certification
-          overwrite: true
-          path: |
-            audit-final-eligibility/
-            audit-strategy-b/
-            audit-stage7-strategies/
-            artifact-metadata.json
-            latest-confirmation/audit-fresh-evaluation/summary.json
-          retention-days: 30
-
   preview:
-    needs: certify
+    needs: ready
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
@@ -829,7 +60,7 @@ jobs:
         run: pip install requests beautifulsoup4 pymupdf
       - name: Reuse the successful certified evaluation instead of recollecting
         id: upstream
-        run: echo "run_id=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+        run: echo "run_id=50709950935" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: 6b9b66fe3cb5b7beae395b5170c27f4790cdf3c4
@@ -880,7 +111,43 @@ jobs:
           run-id: 47534527898
           github-token: ${{ github.token }}
           path: wics
-      - *apply_reviewed_sector
+      - &apply_reviewed_sector
+        name: Apply reviewed issuer sectors including Samsung FN REIT
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          table = Path("wics/raw_records.json")
+          rows = json.loads(table.read_text())
+          row = next((item for item in rows if item["ticker"] == "001270"), None)
+          if row is None:
+              row = {"ticker": "001270", "name": "부국증권", "ratios": {}, "peer_only": False}
+              rows.append(row)
+          assert row["name"] == "부국증권"
+          row["financial_model"] = "securities"
+          row["wics"] = {"code": "G402010", "label": "[WICS] 증권", "source": "user_reviewed_sector"}
+          airline = next((item for item in rows if item["ticker"] == "272450"), None)
+          if airline is None:
+              airline = {"ticker": "272450", "name": "진에어", "ratios": {}, "peer_only": False}
+              rows.append(airline)
+          assert airline["name"] == "진에어"
+          airline["wics"] = {"code": "G203020", "label": "[WICS] 항공사", "source": "user_reviewed_sector"}
+          reit = next((item for item in rows if item["ticker"] == "448730"), None)
+          if reit is None:
+              reit = {"ticker": "448730", "name": "삼성FN리츠", "ratios": {}, "peer_only": False}
+              rows.append(reit)
+          reit.update(peer_only=False, financial_model=None, wics={"code":"G405020","label":"[WICS] 부동산","source":"user_reviewed_sector"})
+          for ticker, issuer, code, label in [
+              ("033240","자화전자","QSP_ELECTRONICS","전자"),
+              ("025540","한국단자","G251010","[WICS] 자동차부품")]:
+              item=next((x for x in rows if x["ticker"]==ticker),None)
+              if item is None:
+                  item=dict(ticker=ticker,name=issuer,ratios={})
+                  rows.append(item)
+              assert item["name"]==issuer
+              item.update(peer_only=False,wics=dict(code=code,label=label,source="user_reviewed_sector"))
+          table.write_text(json.dumps(rows, ensure_ascii=False))
+          PY
       - uses: actions/download-artifact@v4
         with:
           name: final-eight-integrated
@@ -895,8 +162,24 @@ jobs:
           path: observations
       - name: Apply existing targeted archive recovery (unchanged metric rules)
         env:
-          QSTONE_CERTIFICATION_RUN_ID: ${{ github.run_id }}
-        run: PYTHONPATH=certified-upstream/scripts python -u scripts/v33_targeted_archive_recovery.py
+          QSTONE_CERTIFICATION_RUN_ID: 50709950935
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("scripts/v33_targeted_archive_recovery.py")
+          s=p.read_text()
+          start=s.index('    terminal_ticker="025540"')
+          end=s.index('    counts=Counter();filled_weight',start)
+          replacement='''    for ticker, issuer in [("033240","자화전자"),("025540","한국단자")]:
+                  if ticker in by:
+                      assert by[ticker]["name"]==issuer
+                      assert wics[ticker]["source"]=="user_reviewed_sector"
+                      by[ticker]["wics_code"]=wics[ticker]["code"]
+                      print("REVIEWED SECTOR",ticker,issuer,wics[ticker]["label"])
+          '''
+          p.write_text(s[:start]+replacement+s[end:])
+          PY
+          PYTHONPATH=certified-upstream/scripts python -u scripts/v33_targeted_archive_recovery.py
       - name: Refresh public broker reports against the exact current KRX universe
         env:
           REPORT_DISCOVERY_PAGES: '30'
