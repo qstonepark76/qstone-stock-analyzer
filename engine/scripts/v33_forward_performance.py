@@ -56,7 +56,7 @@ def performance(envelopes,panel):
         i=days.index(start) if start is not None else len(days)
         for strategy in STRATEGIES:
             for label,h in HORIZONS.items():
-                row={"asof":d,"strategy":strategy,"horizon":label,"status":"not_mature" if start is not None else "awaiting_start_close","published_at":s["published_at"],"performance_start":start,"selected":15,"evaluated":0,"sessions_elapsed":0,"sessions_remaining":h}
+                row={"asof":d,"strategy":strategy,"horizon":label,"status":"not_mature" if start is not None else "awaiting_start_close","published_at":s["published_at"],"scoring_version":s.get("scoring_version"),"performance_start":start,"selected":15,"evaluated":0,"sessions_elapsed":0,"sessions_remaining":h}
                 results.append(row)
                 if start is None:continue
                 elapsed=min(h,max(0,len(days)-1-i))
@@ -75,14 +75,20 @@ def performance(envelopes,panel):
                 row["evaluated"]=len(items);row["items"]=items
                 if len(items)!=15:row["status"]="missing_constituent_or_delisting";continue
                 row.update(status="evaluated",return_pct=mean(x["return_pct"] for x in items),benchmark_pct=bench,excess_pct=mean(x["excess_pct"] for x in items),win_rate_pct=100*sum(x["return_pct"]>0 for x in items)/15,market_win_rate_pct=100*sum(x["excess_pct"]>0 for x in items)/15)
+    # Never average recommendations made under different scoring rules. The table
+    # moves to the current rules once they have a finished period of that length.
+    current=max((r["scoring_version"] or "" for r in results),default="")
     summary={}
     for k in STRATEGIES:
         summary[k]={}
         for label in HORIZONS:
-            rs=[r for r in results if r["strategy"]==k and r["horizon"]==label];ok=[r for r in rs if r["status"]=="evaluated"]
+            rs=[r for r in results if r["strategy"]==k and r["horizon"]==label]
+            new=[r for r in rs if (r["scoring_version"] or "")==current];old=[r for r in rs if (r["scoring_version"] or "")!=current]
+            rules="previous" if old and not any(r["status"]=="evaluated" for r in new) and any(r["status"]=="evaluated" for r in old) else "current"
+            rs=old if rules=="previous" else new;ok=[r for r in rs if r["status"]=="evaluated"]
             pending=sorted((r for r in rs if r["status"] in ("not_mature","awaiting_start_close")),key=lambda r:r["asof"])
             latest=pending[-1] if pending else None
-            summary[k][label]={"evaluated_cohorts":len(ok),"total_cohorts":len(rs),"tracking_cohorts":len(pending),"latest_sessions_remaining":latest["sessions_remaining"] if latest else None,**{key:mean(r[key] for r in ok) if ok else None for key in ("return_pct","benchmark_pct","excess_pct","win_rate_pct","market_win_rate_pct")}}
+            summary[k][label]={"scoring_rules":rules,"evaluated_cohorts":len(ok),"total_cohorts":len(rs),"tracking_cohorts":len(pending),"latest_sessions_remaining":latest["sessions_remaining"] if latest else None,**{key:mean(r[key] for r in ok) if ok else None for key in ("return_pct","benchmark_pct","excess_pct","win_rate_pct","market_win_rate_pct")}}
     return {"model_version":VERSION,"status":"evaluated" if any(r["status"]=="evaluated" for r in results) else "no_mature_official_cohorts" if envelopes else "no_official_snapshots","snapshot_count":len(envelopes),"summary":summary,"cohorts":results,"note":"Morning publication: first post-publication close to horizon close; same-day evening legacy cohort: signal-date close reference. Price returns only; no trading costs or dividends included, not actual execution. Missing outcomes withheld."}
 def main():
     p=argparse.ArgumentParser()

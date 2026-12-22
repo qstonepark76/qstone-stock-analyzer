@@ -23,6 +23,11 @@ def main():
     krx=read("audit-unified-four/krx_raw.json");kis=read("audit-fresh-kis/market.json")
     assert krx["asof"]==kis["asof"]==stamp
     counts=Counter();issues=[];by_slot=defaultdict(Counter);identity=[]
+    replayed={}
+    if m.get("scoring_version"):
+        from v33_scoring_update import replay
+        replayed=replay()
+        assert set(replayed)=={r["ticker"] for r in rows}
     def issue(t,f,k,why):
         issues.append({"ticker":t,"family":f,"slot":k,"reason":why});by_slot[f+"|"+k][why]+=1
     for r in rows:
@@ -37,7 +42,8 @@ def main():
                 if not finite(z["points"]):
                     counts["policy_zero" if z.get("policy_zero") else "missing"]+=1;issue(t,f,k,"missing_actual_source");continue
                 counts["actual"]+=1;e=z.get("evidence") or {};v=e.get("value")
-                p,method=check_slot(k,z,orig.get(k))
+                if e.get("scoring_update"):p=replayed[t][f]["detail"][k]["points"]
+                else:p,method=check_slot(k,z,orig.get(k))
                 if p is None and k=="trading_value":
                     pool=[x for x in krx["trading_value"][stamp.replace("-","")].values() if finite(x) and x>=0]
                     val=krx["trading_value"][stamp.replace("-","")].get(t)

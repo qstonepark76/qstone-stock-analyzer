@@ -5,16 +5,21 @@ Grade C is a screening grade, not a return probability.
 import math
 from collections import Counter
 POLICY_SLOTS={"rating","upside","target_revision"}
+# Outlook slots without a broker source hold neutral points (at most half) since the
+# 2026-12-22 scoring update. They count in the score, never in the coverage.
+OUTLOOK_SLOTS=("rating","upside","target_revision","op_forecast_growth","earnings_revision")
+SCORING_VERSION="2026-12-22"  # rules of v33_scoring_update; marks scores and recommendations
 FAMILIES=("base","leading","combined")
 GRADES=(("S",70,.05),("A",60,.15),("B",50,.40),("C",40,.70))
 def finite(x):return isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x)
 def normalize_slot(k,z):
     s=dict(z);p=s.get("points")
     if s.get("policy_zero"):
-        if k not in POLICY_SLOTS or (p is not None and (not finite(p) or p!=0)):raise ValueError("invalid policy zero: "+k)
+        if k not in OUTLOOK_SLOTS or (p is not None and (not finite(p) or p!=0)):raise ValueError("invalid policy zero: "+k)
         v=s.get("policy_points",0)
-        if not finite(v) or v!=0:raise ValueError("invalid policy points: "+k)
-        s.update(points=None,policy_zero=True,policy_points=0)
+        if v is None:v=0
+        if not finite(v) or not 0<=v<=s["weight"]/2+1e-6:raise ValueError("invalid policy points: "+k)
+        s.update(points=None,policy_zero=True,policy_points=v)
     else:
         if p is not None and (not finite(p) or not 0<=p<=s["weight"]+1e-6):raise ValueError("invalid points: "+k)
         # A recovered real observation supersedes the older zero marker. Only
@@ -27,7 +32,7 @@ def aggregate(detail):
     if sum(z["weight"] for z in d.values())!=100:raise ValueError("weight total")
     actual=sum(z["weight"] for z in d.values() if finite(z["points"]))
     policy=actual+sum(z["weight"] for z in d.values() if z["policy_zero"])
-    observed=sum(z["points"] for z in d.values() if finite(z["points"]))
+    observed=sum(z["points"] for z in d.values() if finite(z["points"]))+sum(z["policy_points"] for z in d.values() if z["policy_zero"])
     return {"detail":d,"coverage":actual,"policy_coverage":policy,"score":observed if actual==100 else None,"policy_score":observed if policy==100 else None,"observed_points":observed if actual else None}
 def combine(a,b):
     return {"coverage":.6*a["coverage"]+.4*b["coverage"],"policy_coverage":.6*a["policy_coverage"]+.4*b["policy_coverage"],"score":.6*a["score"]+.4*b["score"] if a["score"] is not None and b["score"] is not None else None,"policy_score":.6*a["policy_score"]+.4*b["policy_score"] if a["policy_score"] is not None and b["policy_score"] is not None else None}
