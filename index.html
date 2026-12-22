@@ -103,6 +103,8 @@ const $=id=>document.getElementById(id),valid=n=>typeof n==="number"&&Number.isF
 const baseline={count:0,actual:{},policy:{}};
 const groups={base:{financial:["재무건전성 및 수익성",20,94.83],growth:["기업 성장성",20,93.16],momentum:["주가 모멘텀",10,100],foreign_flow:["외국인 수급",10,99.17],institution_flow:["기관 수급",10,99.17],valuation:["기업가치",10,96.72],outlook:["투자전망",10,85.10],industry_relative:["업종별 상대평가",10,94.59]},leading:{earnings:["이익전망 개선",30,92.64],flows:["수급 선행",25,99.31],price:["주가 상승 선행",20,99.76],industry:["업종 상승 선행",15,92.90],headroom:["추가 상승여력",10,98.34]}};
 const names={roe:"ROE",roa:"ROA",margin:"수익성",stability:"재무안정성",cash:"현금흐름",sales_growth:"매출액 성장률",op_growth:"영업이익 성장률",net_growth:"순이익 성장률",sales_cagr:"장기 매출 성장률",momentum_5d:"5거래일 주가 상승률",momentum_20d:"20거래일 주가 상승률",momentum_60d:"60거래일 주가 상승률",trading_value:"거래대금",volatility_20d:"주가 변동성",foreign_5d:"외국인 5일 수급",foreign_20d:"외국인 20일 수급",foreign_60d:"외국인 60일 수급",institution_5d:"기관 5일 수급",institution_20d:"기관 20일 수급",institution_60d:"기관 60일 수급",earnings_value:"수익가치 상대평가",book_value:"PBR 상대평가",rating:"증권사 투자의견",upside:"목표주가 상승여력",target_revision:"목표주가 변경률",op_forecast_growth:"예상 영업이익 성장률",earnings_revision:"이익전망 변경률",operating_return_on_assets:"영업자산수익률",asset_turnover:"자산회전율",cash_assets_return_pct:"현금자산수익률",margin_stability:"영업이익률 안정성",net_interest_assets_pct:"순이자이익 자산수익률",cet1_pct:"보통주자본비율",npl_pct:"고정이하여신비율",kics_pct:"K-ICS 비율",insurance_service_margin_pct:"보험서비스이익률",investment_yield_pct:"투자수익률",ncr_pct:"순자본비율",regulatory_leverage_pct:"레버리지비율",adjusted_capital_pct:"조정자기자본비율",delinquency_pct:"연체율",op_revision_30d:"영업이익 전망 변경률",forecast_persistence:"이익전망 상향 지속성",target_consensus_monthly_revision:"증권사 전망 변화지수",earnings_surprise:"어닝 서프라이즈",foreign_acceleration:"외국인 수급 가속도",institution_acceleration:"기관 수급 가속도",joint_buy:"외국인·기관 동반매수",relative_acceleration:"상대수익률 가속도",turnover_growth:"거래대금 증가율",breakout:"주가 돌파 강도",industry_relative_return:"업종 상대수익률",industry_earnings_revision:"업종 이익 개선지수",revision_price_gap:"이익 개선 대비 주가 괴리율",overheat:"주가 과열도"};
+// Labels of the scoring rules in use since 2026-12-22; older data keeps its own labels.
+const updatedNames={"stability":"재무안정성 (부채비율·이자보상배율)","net_growth":"영업이익 2년 성장 추세","momentum_20d":"6~20거래일 전 구간 주가 상승률","momentum_60d":"21~60거래일 전 구간 주가 상승률","foreign_5d":"외국인 최근 5일 수급","foreign_20d":"외국인 6~20일 전 수급","foreign_60d":"외국인 21~60일 전 수급","institution_5d":"기관 최근 5일 수급","institution_20d":"기관 6~20일 전 수급","institution_60d":"기관 21~60일 전 수급","breakout":"60거래일 고점 근접도"};
 const tabs={combined:"종합평가 TOP15",base:"기본평가 TOP15",leading:"상승 선행지수 TOP15",sector:"섹터별 TOP5",financial:"재무 TOP10",growth:"성장 TOP10",valuation:"저평가 TOP10",momentum:"모멘텀 TOP10",foreign_flow:"외국인 수급 TOP10",institution_flow:"기관 수급 TOP10",all:"전체 종목"};
 let data=null,mode="combined",policy=false;
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
@@ -128,7 +130,7 @@ function snapshotOf(d){
   const rows={};for(const r of d.records)rows[r.ticker]={scores:Object.fromEntries(Object.entries(r.scores).filter(([k,v])=>valid(v))),sector:r.sector||null};
   const ranks={};for(const [k,items] of Object.entries(d.top||{}))ranks[k]=Object.fromEntries(items.map(x=>[x.ticker,x.rank]));
   for(const [k,g] of Object.entries(d.sectors||{}))ranks["sector:"+k]=Object.fromEntries(g.top5.map(x=>[x.ticker,x.sector_rank]));
-  return {date:d.market_asof,rows,ranks,model:"v3.3-design05-engine-1",source:d.validation?.source_sha256||null};
+  return {date:d.market_asof,rows,ranks,model:"v3.3-design05-engine-1",source:d.validation?.source_sha256||null,scoring_version:d.scoring_version||null};
 }
 function prepareComparison(d){
   comparison=null;historyStorageOK=true;const now=snapshotOf(d);let snapshots=[];
@@ -144,7 +146,7 @@ function prepareComparison(d){
 }
 function comparisonStatus(){
   const host=$("historyStatus");host.replaceChildren();
-  if(comparison){host.append(el("span","순위·점수 변화는 "+comparison.date+" 대비 · NEW는 새로 진입한 종목"));}
+  if(comparison){host.append(el("span","순위·점수 변화는 "+comparison.date+" 대비 · NEW는 새로 진입한 종목"));if((comparison.scoring_version||null)!==(data?.scoring_version||null))host.append(el("strong","평가 방식이 바뀐 날입니다. 순위·점수 변화에는 계산 방식 변경의 영향이 섞여 있습니다."));}
   else host.append(el("strong","순위·점수 변동 비교 대기"),el("span","동일 모델의 이전 평가일 원장이 아직 없습니다. 다음 평가 원장 연결 시 실제 변화만 표시합니다."));
   if(!historyStorageOK)host.append(el("span","브라우저 저장 제한 시 열린 화면에서만 이력 유지"));
 }
@@ -210,7 +212,7 @@ function render(){
   }
 }
 function barRow(label,value,max=100,price=false){const row=el("div",undefined,"detail-bar");row.append(el("span",label));const track=el("div",undefined,"track");if(valid(value)){const i=el("i");i.style.width=Math.max(0,Math.min(100,100*value/max))+"%";track.append(i)}row.append(track,el("strong",valid(value)?(price?fmt(value):value.toFixed(1)):"—","pct"));return row}
-function familyFactor(r,f,k){const ds=Object.values(r[f].detail).filter(z=>z.factor===k),den=ds.reduce((a,z)=>a+z.weight,0);return den&&!ds.some(z=>z.policy_zero?!policy:!valid(z.points))?100*ds.reduce((a,z)=>a+(z.policy_zero?0:z.points),0)/den:null}
+function familyFactor(r,f,k){const ds=Object.values(r[f].detail).filter(z=>z.factor===k),den=ds.reduce((a,z)=>a+z.weight,0);return den&&!ds.some(z=>z.policy_zero?!policy&&!(z.policy_points>0):!valid(z.points))?100*ds.reduce((a,z)=>a+(z.policy_zero?z.policy_points||0:z.points),0)/den:null}
 function radar(r){const keys=Object.keys(groups.base),vs=keys.map(k=>familyFactor(r,"base",k));if(vs.some(v=>!valid(v))){const box=el("div");keys.forEach((k,j)=>{const row=barRow(groups.base[k][0],vs[j]);if(!valid(vs[j]))row.lastChild.textContent="자료부족";box.append(row)});box.append(el("p","8개 영역의 자료가 모두 갖춰지면 레이더 차트로 표시합니다.","radar-note"));return box};const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 300");svg.setAttribute("role","img");svg.setAttribute("aria-label","기본평가 8개 평가영역 점수");const cx=160,cy=145,rad=87;const xy=(j,v)=>[cx+rad*v/100*Math.sin(j*Math.PI/4),cy-rad*v/100*Math.cos(j*Math.PI/4)];const poly=(points,fill,stroke)=>{const p=document.createElementNS(ns,"polygon");p.setAttribute("points",points.map(x=>x.join(",")).join(" "));p.setAttribute("fill",fill);p.setAttribute("stroke",stroke);p.setAttribute("stroke-width","1");svg.append(p)};for(const k of [25,50,75,100])poly(keys.map((_,j)=>xy(j,k)),"none","var(--line)");poly(vs.map((v,j)=>xy(j,v)),"var(--soft)","var(--accent2)");const labels=["재무","성장","모멘텀","외국인","기관","가치","전망","업종"];keys.forEach((k,j)=>{const [x,y]=xy(j,133),t=document.createElementNS(ns,"text");t.setAttribute("x",x);t.setAttribute("y",y);t.setAttribute("fill","var(--text)");t.setAttribute("font-size","11");t.setAttribute("text-anchor","middle");t.textContent=labels[j]+" "+vs[j].toFixed(0);svg.append(t)});const wrap=el("div",undefined,"radar-wrap");wrap.append(svg);return wrap}
 function scoreCharts(r){const p=el("section",undefined,"panel");p.append(el("h3","평가모델 비교 · 100점 환산"));const bars=el("div",undefined,"detail-bars");for(const [k,label] of [["combined","종합평가"],["base","기본평가"],["leading","상승 선행지수"]])bars.append(barRow(label,score(r,k)));p.append(bars);const split=el("div",undefined,"split");const left=el("div"),right=el("div");left.append(el("h3","기본평가 8개 영역"),radar(r));right.append(el("h3","상승 선행 5개 영역"));for(const [k,[label]] of Object.entries(groups.leading))right.append(barRow(label,familyFactor(r,"leading",k)));split.append(left,right);split.style.marginTop="20px";p.append(split,el("p","미충족 영역은 점수 또는 차트를 임의로 보정하지 않습니다.","radar-note"));return p}
 // Display-only source reuse. No changes to scores, weights or ranks.
@@ -405,10 +407,10 @@ async function open(r){
     const body=t.createTBody();
     for(const [k,z] of Object.entries(r[fam].detail)){
       const tr=body.insertRow();tr.insertCell().textContent=names[k]||k;
-      tr.insertCell().textContent=z.policy_zero?(policy?"0 / "+z.weight:"— / "+z.weight):valid(z.points)?z.points.toFixed(2)+" / "+z.weight:"— / "+z.weight;
-      tr.insertCell().append(el("span",z.policy_zero?"정책 0점":z.alternative?"대체지표":valid(z.points)?"원장 산출":"미확보","tag "+(z.policy_zero||z.alternative?"alt":valid(z.points)?"":"missing")));
+      tr.insertCell().textContent=z.policy_points>0?z.policy_points.toFixed(2)+" / "+z.weight:z.policy_zero?(policy?"0 / "+z.weight:"— / "+z.weight):valid(z.points)?z.points.toFixed(2)+" / "+z.weight:"— / "+z.weight;
+      tr.insertCell().append(el("span",z.policy_points>0?"중립 점수":z.policy_zero?"정책 0점":z.alternative?"대체지표":valid(z.points)?"원장 산출":"미확보","tag "+(z.policy_zero||z.alternative?"alt":valid(z.points)?"":"missing")));
       tr.insertCell().textContent=z.date||"미확인";
-      const last=tr.insertCell();last.textContent=z.source||"—";if(z.alternative)last.append(el("div",z.alternative,"muted"));
+      const last=tr.insertCell();last.textContent=z.source||"—";if(z.note)last.append(el("div",z.note,"muted"));else if(z.alternative)last.append(el("div",z.alternative,"muted"));
     }
     wrap.append(t);section.append(wrap);host.append(section);
   }
@@ -438,6 +440,7 @@ function renderPerformance(payload){
       const cell=row.insertCell(),v=horizons[h]?.return_pct;cell.textContent=performancePct(v);if(valid(v))cell.className=changeClass(v);
       if(horizons[h]?.evaluated_cohorts)cell.title="평가 완료 코호트 "+horizons[h].evaluated_cohorts+"개";
     }
+    if(Object.values(horizons).some(x=>x?.scoring_rules==="previous"))row.cells[0].append(el("small"," 이전 평가 방식 포함"));
     const last=["6m","3m","1m","1w"].find(h=>valid(horizons[h]?.excess_pct)&&valid(horizons[h]?.win_rate_pct)),period={"1w":"1주","1m":"1개월","3m":"3개월","6m":"6개월"}[last];
     const excessCell=row.insertCell(),successCell=row.insertCell();
     excessCell.textContent=last?performancePct(horizons[last].excess_pct)+"p ("+period+")":"—";
@@ -454,6 +457,7 @@ function load(d){
   if(d.schema!=="qstone-v33-design05-engine-1"||d.snapshot_status!=="policy_admitted_pre_release"||d.production_published!==false||!Array.isArray(d.records)||!d.records.length||d.records.length!==d.count||new Set(d.records.map(r=>r.ticker)).size!==d.count||!d.top||!d.sectors)throw Error("평가 엔진 통합 검토 원장이 아닙니다.");
   for(const r of d.records)if(typeof r.name!=="string"||typeof r.ticker!=="string"||!r.base?.detail||!r.leading?.detail||!r.scores||!r.admission||!r.grades)throw Error("종목 원장 구조 오류");
   for(const r of d.records)resolveBrokerDisplay(r);
+  if(d.scoring_version)Object.assign(names,updatedNames);
   prepareComparison(d);data=d;byTicker=new Map(d.records.map(r=>[r.ticker,r]));const select=$("sector");select.replaceChildren(new Option("전체 섹터",""));for(const name of [...new Set(d.records.map(r=>r.sector).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko")))select.add(new Option(sectorName(name),name));
   $("status").textContent=d.market_asof+" 종가 기준";$("dataPeek").textContent="평가 대상 "+d.count+"개 · 충족률 기본 "+pct(d.actual.base)+" · 선행 "+pct(d.actual.leading)+" · 종합 "+pct(d.actual.combined);
   $("integratedNotice").textContent="평가 엔진 산출 순위 직접 표시 · 기준일 "+d.market_asof+" · 독립 원천 증빙 "+d.validation.independent+"건 / 정책 인정 "+d.validation.policy_accepted+"건 · 확인된 오류만 비적격 · 미확보 자료는 별도 표시 · 정식 배포 전 검토";
