@@ -134,13 +134,15 @@ jobs:
           sparse-checkout: |
             scripts/v33_session_recovery.py
             scripts/v33_recovered_window.py
+            scripts/v33_leading_market_inputs.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Install date recovery and reuse the confirmed snapshot in the market window
         run: |
           cp recovery/scripts/v33_session_recovery.py scripts/
           cp recovery/scripts/v33_recovered_window.py scripts/v33_official_market_window.py
-          python -m py_compile scripts/v33_session_recovery.py scripts/v33_official_market_window.py
+          cp recovery/scripts/v33_leading_market_inputs.py scripts/leading_market_inputs.py
+          python -m py_compile scripts/v33_session_recovery.py scripts/v33_official_market_window.py scripts/leading_market_inputs.py
       - name: Confirm actual new trading session
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[cache-check]')
         id: session
@@ -599,6 +601,8 @@ jobs:
           s.update(lane="coverage_gate_skip",priority_slots={},note="Recovery lanes skipped because all mandatory coverage families already exceed 90%; current-session scoring and final rank/grade audit remain active.")
           Path("audit-unified-six/summary.json").write_text(json.dumps(s,ensure_ascii=False,allow_nan=False),encoding="utf-8")
           PY
+      - name: Fill same-session market slots that recovery gates may have skipped
+        run: python -u scripts/v33_market_snapshot_repair.py
       - name: Check newest confirmed market session separately from score ledger
         env:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
