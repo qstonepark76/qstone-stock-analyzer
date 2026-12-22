@@ -262,6 +262,64 @@ jobs:
         found=audit-fresh-evaluation/new_sectors.json
         if test -f "market/$found"; then found="market/$found"; fi
         python scripts/v33_sectors.py apply wics/raw_records.json "$found"
+    - name: Load the accumulated report ledger
+      uses: actions/checkout@v4
+      with:
+        ref: v33-public-site
+        path: prior-public
+        sparse-checkout: state
+        persist-credentials: false
+    - name: Continue from the last saved ledger
+      run: |
+        if test -f prior-public/state/analyst_reports.json; then cp prior-public/state/analyst_reports.json data/analyst_reports.json; fi
+    - name: Refresh public broker reports against the exact current KRX universe
+      env:
+        REPORT_DISCOVERY_PAGES: '30'
+        REPORT_DISCOVERY_PAGE_SIZE: '50'
+      run: |
+        python - <<'PY'
+        import json,shutil
+        from pathlib import Path
+        market=Path("audit-fresh-evaluation")
+        asof=json.load(open(market/"summary.json"))["asof"]
+        raw=json.load(open(market/"raw_market_top300.json"))
+        assert isinstance(raw,list) and len(raw)>=200
+        assert all(x.get("ticker") and x.get("name") for x in raw)
+        history=Path("data/history");history.mkdir(parents=True,exist_ok=True)
+        target=history/(asof.replace("-","")+".json")
+        shutil.copy2(market/"raw_market_top300.json",target)
+        print("REPORT KRX UNIVERSE",json.dumps({"asof":asof,"records":len(raw),"snapshot":str(target)},ensure_ascii=False))
+        with open("/tmp/report_asof.txt","w") as f:f.write(asof)
+        PY
+        ASOF="$(cat /tmp/report_asof.txt)"
+        REPORT_ASOF_DATE="$ASOF" REPORT_DISCOVERY_PAGES="$REPORT_DISCOVERY_PAGES" REPORT_DISCOVERY_PAGE_SIZE="$REPORT_DISCOVERY_PAGE_SIZE" python -u scripts/discover_broker_reports.py
+        REPORT_ASOF_DATE="$ASOF" python -u scripts/verify_broker_reports.py
+        python - <<'PY'
+        import json,datetime
+        asof=json.load(open("audit-fresh-evaluation/summary.json"))["asof"]
+        candidates=json.load(open("data/analyst_report_candidates.json"))
+        ledger=json.load(open("data/analyst_reports.json"))
+        rows=candidates.get("candidates",[])
+        verified=ledger.get("reports",[])
+        latest=max((x.get("published_at","") for x in rows),default="")
+        # Existing published records remain usable when a fresh collection
+        # has gaps. Do not require arbitrary record counts or independent proof.
+        assert isinstance(rows,list) and isinstance(verified,list)
+        print("REPORT COLLECTION STATUS",json.dumps({"errors":candidates.get("errors"),"latest":latest,"source_policy":"external_default_eligible"},ensure_ascii=False))
+        print("CURRENT BROKER REPORT LEDGER",json.dumps({
+            "asof":asof,"candidates":len(rows),"verified_this_run":ledger.get("verified_count_this_run",0),
+            "ledger_total":len(verified),"covered_tickers":len({x["ticker"] for x in verified}),
+            "latest_report_date":latest
+        },ensure_ascii=False))
+        PY
+        mkdir -p report-ledger && cp data/analyst_reports.json data/analyst_report_candidates.json report-ledger/
+    - uses: actions/upload-artifact@v4
+      with:
+        name: stage7-report-ledger
+        overwrite: true
+        path: report-ledger/
+        if-no-files-found: error
+        retention-days: 30
     - name: Collect Naver forecasts first and supplement missing fields from KIS
       env:
         KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
@@ -513,6 +571,14 @@ jobs:
         PY
     - name: Fill same-session market slots that recovery gates may have skipped
       run: python -u scripts/v33_market_snapshot_repair.py
+    - name: Load the reports collected before scoring
+      uses: actions/download-artifact@v4
+      with:
+        name: stage7-report-ledger
+        path: report-ledger
+    - name: Score target upside from published reports where no consensus exists
+      run: |
+        python -u scripts/v33_report_upside.py
     - name: Check newest confirmed market session separately from score ledger
       env:
         KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
@@ -814,46 +880,14 @@ jobs:
         QSTONE_CERTIFICATION_RUN_ID: ${{ github.run_id }}
       run: |
         python -u scripts/v33_targeted_archive_recovery.py
-    - name: Refresh public broker reports against the exact current KRX universe
-      env:
-        REPORT_DISCOVERY_PAGES: '30'
-        REPORT_DISCOVERY_PAGE_SIZE: '50'
+    - name: Load the reports collected before scoring
+      uses: actions/download-artifact@v4
+      with:
+        name: stage7-report-ledger
+        path: report-ledger
+    - name: Use the same reports on the screen
       run: |
-        python - <<'PY'
-        import json,shutil
-        from pathlib import Path
-        market=Path("market/audit-fresh-evaluation")
-        asof=json.load(open(market/"summary.json"))["asof"]
-        raw=json.load(open(market/"raw_market_top300.json"))
-        assert isinstance(raw,list) and len(raw)>=200
-        assert all(x.get("ticker") and x.get("name") for x in raw)
-        history=Path("data/history");history.mkdir(parents=True,exist_ok=True)
-        target=history/(asof.replace("-","")+".json")
-        shutil.copy2(market/"raw_market_top300.json",target)
-        print("REPORT KRX UNIVERSE",json.dumps({"asof":asof,"records":len(raw),"snapshot":str(target)},ensure_ascii=False))
-        with open("/tmp/report_asof.txt","w") as f:f.write(asof)
-        PY
-        ASOF="$(cat /tmp/report_asof.txt)"
-        REPORT_ASOF_DATE="$ASOF" REPORT_DISCOVERY_PAGES="$REPORT_DISCOVERY_PAGES" REPORT_DISCOVERY_PAGE_SIZE="$REPORT_DISCOVERY_PAGE_SIZE" python -u scripts/discover_broker_reports.py
-        REPORT_ASOF_DATE="$ASOF" python -u scripts/verify_broker_reports.py
-        python - <<'PY'
-        import json,datetime
-        asof=json.load(open("market/audit-fresh-evaluation/summary.json"))["asof"]
-        candidates=json.load(open("data/analyst_report_candidates.json"))
-        ledger=json.load(open("data/analyst_reports.json"))
-        rows=candidates.get("candidates",[])
-        verified=ledger.get("reports",[])
-        latest=max((x.get("published_at","") for x in rows),default="")
-        # Existing published records remain usable when a fresh collection
-        # has gaps. Do not require arbitrary record counts or independent proof.
-        assert isinstance(rows,list) and isinstance(verified,list)
-        print("REPORT COLLECTION STATUS",json.dumps({"errors":candidates.get("errors"),"latest":latest,"source_policy":"external_default_eligible"},ensure_ascii=False))
-        print("CURRENT BROKER REPORT LEDGER",json.dumps({
-            "asof":asof,"candidates":len(rows),"verified_this_run":ledger.get("verified_count_this_run",0),
-            "ledger_total":len(verified),"covered_tickers":len({x["ticker"] for x in verified}),
-            "latest_report_date":latest
-        },ensure_ascii=False))
-        PY
+        cp report-ledger/*.json data/
     - name: Verify input contract and build read-only DESIGN 05 preview
       run: |
         python -u scripts/build_v33_design05_engine_preview.py
@@ -1019,13 +1053,19 @@ jobs:
         PY
     - name: Export the new data only after the daily internal checks pass
       run: python scripts/v33_prepare_daily_export.py --candidate candidate-site --previous prior-public --out /tmp/qstone-next-public --run-id "$GITHUB_RUN_ID"
+    - name: Load the reports to keep for the next session
+      uses: actions/download-artifact@v4
+      with:
+        name: stage7-report-ledger
+        path: report-ledger
     - name: Advance public site data without changing approved DESIGN 05
       run: |
+        mkdir -p prior-public/state && cp report-ledger/analyst_reports.json prior-public/state/analyst_reports.json
         cp -a /tmp/qstone-next-public/. prior-public/
         cd prior-public
         git config user.name "QStonePark Bot"
         git config user.email "actions@users.noreply.github.com"
-        git add index.html data/ manifest.json
+        git add index.html data/ manifest.json state/
         git commit -m "Daily v3.3 evaluation update ${GITHUB_RUN_ID}"
         git push origin HEAD:refs/heads/v33-public-site
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.rehearsal) }}

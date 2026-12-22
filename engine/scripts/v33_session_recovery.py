@@ -93,7 +93,7 @@ def alternate(session, d, counts):
     return rows if len(rows) == len(master) else {}
 
 def collect_once():
-    OUT.mkdir(exist_ok=True);now=datetime.now(KST);end=now.date() if (now.hour,now.minute)>=(18,0) else now.date()-timedelta(days=1)
+    OUT.mkdir(exist_ok=True);now=datetime.now(KST);end=now.date()-timedelta(days=1)  # KRX opens a session on the next morning
     session=requests.Session();counts=Counter();chosen=None;rows={}
     for off in range(10):
         d=end-timedelta(days=off)

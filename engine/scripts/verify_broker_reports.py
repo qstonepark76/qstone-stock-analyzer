@@ -160,6 +160,8 @@ def main():
         else:
             rejected[reason] = rejected.get(reason, 0) + 1
 
+    # The ledger is carried from session to session; one year is all the screen can show.
+    existing = [r for r in existing if 0 <= (asof - date.fromisoformat(str(r.get("published_at"))[:10])).days <= 365]
     merged = merge_ledger(existing, verified)
     LEDGER.write_text(json.dumps({
         "schema_version": 2,

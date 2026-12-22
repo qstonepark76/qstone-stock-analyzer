@@ -13,7 +13,7 @@ KST=timezone(timedelta(hours=9))
 OUT=Path("audit-fresh-evaluation")
 def write(p,v):p.write_text(json.dumps(v,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf-8")
 def main():
-    OUT.mkdir(exist_ok=True);now=datetime.now(KST);end=now.date() if (now.hour,now.minute)>=(18,0) else now.date()-timedelta(days=1)
+    OUT.mkdir(exist_ok=True);now=datetime.now(KST);end=now.date()-timedelta(days=1)  # KRX opens a session on the next morning
     session=requests.Session();counts=Counter();chosen=None;rows={}
     for off in range(10):
         d=end-timedelta(days=off)
