@@ -1,0 +1,186 @@
+"""Fresh direct DART annual source intake, preserving approved definitions.
+Current KOSPI raw top300 before final exclusions; no historical rank inference.
+"""
+from v33_fiscal_year import annual_year,forecast_years
+import json,time,re
+from pathlib import Path
+from datetime import date,datetime,timezone,timedelta
+from collections import Counter
+import requests
+from collect import DART_KEY,download_corp_map
+from fundamental_candidate import derive,slots
+from leading_approved_classification_v4 import industrial
+from metric_quality import source_check
+from leading_fundamental_inputs import receipt_day
+from financial_industry import financial_model_for
+from final_leading_model import finite
+ROOT=Path("audit-fresh-dart")
+
+def _norm_issuer_name(value):
+    name = re.sub(r"\s+", "", str(value or "")).casefold()
+    for suffix in ("주식회사", "유한책임회사", "유한회사", "(주)", "㈜"):
+        if name.startswith(suffix):
+            name = name[len(suffix):]
+        if name.endswith(suffix):
+            name = name[:-len(suffix)]
+    return name.replace("(", "").replace(")", "").replace("㈜", "")
+
+def reviewed_securities_classification(ticker, corp, name, record):
+    market = record.get("market_record") or {}
+    master = record.get("master") or {}
+    if ticker == "448730" and corp and name.upper() == "삼성FN리츠":
+        assert record["status"] == "master_received" and master["ticker"] == ticker
+        assert master["share_type"] == "보통주" and market["name"] == name
+        return dict(financial_model=None, corp_code=corp, industry_classification="부동산",
+                    classification_basis="user_reviewed_real_estate", source="DART corporation map + KRX security master",
+                    retrieved_at=datetime.now(timezone.utc).isoformat())
+    if ((ticker, corp, name) != ("001270", "00123772", "부국증권")
+            or record.get("status") != "master_received"
+            or (market.get("ticker"), market.get("name")) != (ticker, name)
+            or (master.get("ticker"), master.get("short_name")) != (ticker, name)
+            or (master.get("isin"), master.get("share_type")) != ("KR7001270008", "보통주")):
+        return None
+    return {"financial_model": financial_model_for(ticker), "corp_code": corp,
+            "industry_classification": "securities", "classification_basis": "user_reviewed_securities",
+            "source": "DART corporation map + KRX security master",
+            "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat()}
+
+
+def resolve_direct_classification(ticker, corp, market_name, master_record, company_info):
+    """Classify a newly added KOSPI common issuer from exact DART/KRX identity.
+
+    A valid non-financial industry code maps to the approved general-company
+    model (None). Unmapped financial issuers remain pending rather than being
+    forced into an industrial model.
+    """
+    if not isinstance(master_record, dict) or not isinstance(company_info, dict):
+        return None
+    master = master_record.get("master") or {}
+    market = master_record.get("market_record") or {}
+    if (
+        master_record.get("status") != "master_received"
+        or master.get("share_type") != "보통주"
+        or market.get("ticker") != ticker
+        or market.get("name") != market_name
+        or _norm_issuer_name(master.get("short_name")) != _norm_issuer_name(market_name)
+    ):
+        return None
+    corp_name = company_info.get("corp_name")
+    code = str(company_info.get("induty_code") or "").strip()
+    reviewed_korea_takeda_alias = (
+        ticker == "025540"
+        and _norm_issuer_name(market_name) == _norm_issuer_name("한국단자")
+        and _norm_issuer_name(corp_name) == _norm_issuer_name("한국단자공업")
+    )
+    if (
+        company_info.get("status") != "000"
+        or company_info.get("corp_code") != corp
+        or str(company_info.get("stock_code") or "").strip() != ticker
+        or company_info.get("corp_cls") != "Y"
+        or not corp_name
+        or (
+            _norm_issuer_name(corp_name) != _norm_issuer_name(market_name)
+            and not reviewed_korea_takeda_alias
+        )
+        or not code.isdigit()
+    ):
+        return None
+    # User-reviewed issuer classification (2026-12-10): 003030 is steel.
+    # Apply only after the exact listed common-stock and legal-entity checks above.
+    reviewed_steel_issuer = ticker == "003030"
+    model = None if reviewed_steel_issuer else financial_model_for(ticker, code)
+    if model == "financial_unclassified":
+        return None
+    return {
+        "financial_model": model,
+        "industry_code": code,
+        "industry_classification": "steel" if reviewed_steel_issuer else ("financial" if model else "general_company"),
+        "classification_basis": "user_reviewed_steel_sector" if reviewed_steel_issuer else ("KRX short-name/DART legal-name alias" if reviewed_korea_takeda_alias else "DART industry code"),
+        "source": "DART company.json + KRX security master",
+        "corp_code": corp,
+        "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat(),
+    }
+def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
+def write(p,v):p.parent.mkdir(exist_ok=True,parents=True);p.write_text(json.dumps(v,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+def main():
+    market=read("audit-fresh-evaluation/summary.json");rows=read("audit-fresh-evaluation/raw_market_top300.json")
+    cutoff=date.fromisoformat(market["asof"]);year=annual_year(cutoff)
+    old={r["ticker"]:r for r in read("frozen/candidates.json")}
+    obs={r["ticker"]:r for r in read("observations/observations.json")["stocks"]}
+    if not DART_KEY:raise ValueError("DART key missing")
+    corpmap=download_corp_map();session=requests.Session();records=[];counts=Counter();stop=False
+    # Resume only from the same market cutoff, retaining the actual original receipt.
+    prior_root=Path("dart-resume/raw");prior_meta=Path("dart-resume-market/audit-fresh-evaluation/summary.json")
+    resume=prior_meta.exists() and date.fromisoformat(read(prior_meta)["asof"])<=cutoff
+    master={x["market_record"]["ticker"]:x for x in read("audit-fresh-evaluation/security_master_audit.json")}
+    for i,r in enumerate(rows,1):
+        t=r["ticker"];corp=corpmap.get(t);prior=old.get(t);o=obs.get(t,{})
+        # Do not infer that a newly listed financial issuer is an ordinary company.
+        classification_known=bool(prior and prior.get("name")==r["name"])
+        model=prior.get("financial_model") if classification_known else financial_model_for(t,o.get("industry_code"))
+        direct_classification=reviewed_securities_classification(t,corp,r["name"],master[t])
+        if direct_classification:
+            classification_known=True
+            model=direct_classification["financial_model"]
+        elif not classification_known and corp and master[t].get("status")=="master_received" and master[t]["master"].get("share_type")=="보통주":
+            try:
+                h=session.get("https://opendart.fss.or.kr/api/company.json",params={"crtfc_key":DART_KEY,"corp_code":corp},timeout=(5,20),allow_redirects=False)
+                h.raise_for_status();company_info=h.json()
+                direct_classification=resolve_direct_classification(t,corp,r["name"],master[t],company_info)
+                if direct_classification:
+                    classification_known=True;model=direct_classification["financial_model"];o={**o,"industry_code":direct_classification["industry_code"]};counts["direct_classification"]+=1
+                else:
+                    counts["direct_classification_unresolved"]+=1
+            except (requests.RequestException,ValueError,TypeError,KeyError):counts["classification_error"]+=1
+        rec={"ticker":t,"name":r["name"],"corp_code":corp,"financial_model":model,"classification_known":classification_known,"industry_code":o.get("industry_code"),"metrics":{},"status":"missing"}
+        if direct_classification:rec["direct_classification"]=direct_classification
+        records.append(rec)
+        if not corp or stop:continue
+        for scope in ("CFS","OFS"):
+            try:
+                raw=None;cache_file=prior_root/(t+".json");reused=False
+                if resume and cache_file.exists():
+                    cached=read(cache_file)
+                    if isinstance(cached,list) and cached and source_check(cached,year,scope) and all(str(x.get("corp_code") or "")==corp for x in cached):
+                        refs={str(x.get("rcept_no") or "") for x in cached};pub=receipt_day(next(iter(refs))) if len(refs)==1 else None
+                        if pub and date(year,12,31)<=pub<=cutoff:
+                            raw=cached;reused=True;counts["resumed_raw"]+=1
+                if raw is None:
+                    h=session.get("https://opendart.fss.or.kr/api/fnlttSinglAcntAll.json",params={"crtfc_key":DART_KEY,"corp_code":corp,"bsns_year":year,"reprt_code":"11011","fs_div":scope},timeout=(5,20),allow_redirects=False);counts["requests"]+=1
+                    if h.status_code in (401,403,429):stop=True;break
+                    h.raise_for_status();v=h.json();status=str(v.get("status"));counts["status_"+status]+=1
+                    if status in ("010","011","012","020"):stop=True;break
+                    raw=v.get("list")
+                    if status!="000" or not isinstance(raw,list) or not raw:continue
+                refs={str(a.get("rcept_no") or "") for a in raw}
+                if len(refs)!=1 or any(str(a.get("corp_code") or "")!=corp for a in raw) or not source_check(raw,year,scope):continue
+                ref=next(iter(refs));published=receipt_day(ref)
+                if not published or not date(year,12,31)<=published<=cutoff:continue
+                if not classification_known:
+                    rec.update(status="filing_received_classification_pending",receipt=ref,scope=scope);write(ROOT/"raw"/(t+".json"),raw);break
+                values=derive(raw,year,scope,r["market_cap"],model)
+                mappings=slots(values,model)
+                def put(k,v,basis,metric,lower=False,market_dependent=False):
+                    if not finite(v):return
+                    # Capture actual disclosure date separately from live retrieval.
+                    rec["metrics"][k]={"value":v,"basis":str(year)+"|"+scope+"|"+basis,"metric_id":metric,"lower_better":lower,"asof":cutoff.isoformat() if market_dependent else f"{year}-12-31","available_on":cutoff.isoformat() if market_dependent else published.isoformat(),"source_ref":"OpenDART receipt "+ref,"validated_at":datetime.now(timezone(timedelta(hours=9))).isoformat(),"source_archive_run":46780703647 if reused else None,"verified":True}
+                for factor,items in mappings.items():
+                    for k,key in items.items():
+                        # Valuation provider hierarchy and specialist stability are separately resolved.
+                        if factor=="valuation" or k=="stability" and model not in (None,"operating_holding"):continue
+                        x=values.get(key,{})
+                        if isinstance(x,dict):put(k,x.get("value"),x.get("basis",""),key,x.get("lower_better",False))
+                if model in (None,"operating_holding") and scope=="CFS":
+                    for k,v in industrial(raw).items():
+                        if k in ("stability","cash"):continue
+                        put(k,v,k,k,k=="margin_stability")
+                rec.update(status="source_received",receipt=ref,scope=scope,annual_year=year,reused_raw=reused)
+                write(ROOT/"raw"/(t+".json"),raw);break
+            except (requests.RequestException,ValueError,TypeError,KeyError):counts["error"]+=1
+            finally:time.sleep(.25)
+        if i%25==0:
+            write(ROOT/"records.partial.json",records)
+            print("FRESH DART",i,"/",len(rows),"resumed",counts["resumed_raw"],flush=True)
+    result={"asof":cutoff.isoformat(),"annual_year":year,"universe":len(rows),"status_counts":dict(Counter(r["status"] for r in records)),"slot_observation_counts":dict(Counter(k for r in records for k in r["metrics"])),"counts":dict(counts),"official_ranking":False,"note":"Annual direct filings only; quarterly/TTM approved fallbacks, current valuation, regulatory, broker outlook and leading alternatives not certified here."}
+    write(ROOT/"records.json",records);write(ROOT/"summary.json",result);print("FRESH DART SUMMARY",json.dumps(result,ensure_ascii=False),flush=True)
+if __name__=="__main__":main()

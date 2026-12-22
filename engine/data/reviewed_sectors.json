@@ -1,0 +1,7 @@
+{
+  "001270": {"name": "부국증권", "code": "G402010", "label": "[WICS] 증권", "financial_model": "securities"},
+  "272450": {"name": "진에어", "code": "G203020", "label": "[WICS] 항공사"},
+  "448730": {"name": "삼성FN리츠", "code": "G405020", "label": "[WICS] 부동산", "financial_model": null},
+  "033240": {"name": "자화전자", "code": "QSP_ELECTRONICS", "label": "전자"},
+  "025540": {"name": "한국단자", "code": "G251010", "label": "[WICS] 자동차부품"}
+}

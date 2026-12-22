@@ -1,0 +1,30 @@
+name: Q Stone Park afternoon health check
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 6 * * 1-5' # 15:40 KST
+permissions:
+  contents: read
+  actions: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          sparse-checkout: engine
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: v33-public-site
+          path: public
+          sparse-checkout: manifest.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python source/engine/scripts/v33_health.py public/manifest.json health.txt
+          python source/engine/scripts/v33_alert.py --title "[자동 점검] 평가 지연 또는 보관 기한" --body-file health.txt

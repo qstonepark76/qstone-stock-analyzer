@@ -1,0 +1,64 @@
+# GitHub deletes workflow artifacts after 90 days. The evaluation needs these fixed
+# inputs every day, so a fresh copy is made on the 3rd of every month.
+name: Q Stone Park renew archives
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 5 3 * *'
+  push:
+    paths: [.github/workflows/v3-3-renew-archives.yml]
+permissions:
+  contents: read
+  actions: read
+  issues: write
+concurrency:
+  group: v33-renew-archives
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FIRST_RUN: '47534527898'
+      NAMES: >-
+        final-eight-integrated seven-naver-forecast seven-industry-forecast wics-valuation-recovery-evidence
+        v33-official-fresh-dart v33-official-fresh-market v33-official-fresh-integrated-diagnostic
+        leading-industry-margin-recovery-evidence v33-financial-expanded-source final-eight-regulatory
+        leading-roadmap-outlook-evidence v33-merged-peer-evidence leading-stage5-margin-evidence
+        seven-report-evidence six-resume-quarterly six-resume-price leading-direct-fundamental-score-evidence
+    steps:
+      - name: Copy the newest bundle, or build the first one from the original run
+        run: |
+          mkdir bundle
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=approved-archive-inputs&per_page=50" --jq '[.artifacts[]|select(.expired|not)]|sort_by(.created_at)|last|.workflow_run.id // empty')
+          if test -n "$run"; then
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n approved-archive-inputs -D bundle
+          else
+            for name in $NAMES; do gh run download "$FIRST_RUN" -R "$GITHUB_REPOSITORY" -n "$name" -D "bundle/$name"; done
+          fi
+          echo "SOURCE RUN ${run:-$FIRST_RUN}"
+      - name: Verify every input, and that nothing changed since the last copy
+        run: |
+          cd bundle
+          for name in $NAMES; do test -n "$(find "$name" -type f -print -quit)" || { echo "::error::$name is empty"; exit 1; }; done
+          if test -f SHA256SUMS; then sha256sum --quiet -c SHA256SUMS; else find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; fi
+          echo "FILES $(wc -l < SHA256SUMS)  SIZE $(du -sh . | cut -f1)  FINGERPRINT $(sha256sum SHA256SUMS | cut -c1-16)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: approved-archive-inputs
+          path: bundle/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          path: source
+          sparse-checkout: engine
+          persist-credentials: false
+      - name: Raise or close the alert
+        if: always()
+        run: |
+          : > alert.txt
+          if test "${{ job.status }}" != success; then echo "기초자료 월간 갱신이 실패했습니다. 보관 기한 안에 다시 실행해야 합니다. https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > alert.txt; fi
+          if test -f source/engine/scripts/v33_alert.py; then python source/engine/scripts/v33_alert.py --title "[자동 점검] 기초자료 갱신 실패" --body-file alert.txt; fi

@@ -4,7 +4,7 @@ for name,attrs in (("final_leading_model",{"finite":lambda x:isinstance(x,(int,f
                    ("collect",{k:None for k in ("kis_access_token","kis_request_with_retry","num")})):
     sys.modules.setdefault(name,types.SimpleNamespace(**attrs))
 sys.path.insert(0,str(Path(__file__).parents[1]/"scripts"))
-import v33_leading_market_inputs as m
+import leading_market_inputs as m
 
 class PriceWindow(unittest.TestCase):
     def test_consolidation_replaces_the_cached_scale(self):

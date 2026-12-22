@@ -155,6 +155,11 @@ def main():
         if attempt<3:
             print("Market date unavailable. Retrying in 300 seconds",attempt+1,flush=True)
             time.sleep(300)
+    # KRX opens the previous session after about 08:00 KST. Before noon a later
+    # scheduled attempt will pick it up, so an early miss is not a failure.
+    if datetime.now(KST).hour<12:
+        print("KRX DATA NOT OPEN YET. A later scheduled run will retry.",flush=True)
+        return
     raise SystemExit("No complete dated market after four attempts. Retaining published data.")
 
 if __name__=="__main__":main()
