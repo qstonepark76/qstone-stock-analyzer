@@ -33,6 +33,7 @@ from v33_unified_sources import read, write
 
 FINANCIAL = {*APPROVED_SPECIAL_V2, "direct_bank"}
 LOSS_CAP = .5
+SHORT_HISTORY_CAP = .5
 INTEREST = (  # interest only; finance costs also hold currency and valuation losses
     (("IS", "CIS"), ("ifrs-full_InterestExpense", "dart_InterestExpenseFinanceExpense")),
     (("CF",), ("ifrs-full_InterestPaidClassifiedAsOperatingActivities",)),
@@ -162,7 +163,8 @@ def apply(rows, facts, history, stamp):
         put(z, "stability", (z["points"] / z["weight"] + percentile(v, pool)) / 2, value(z), f"부채비율 {value(z):.1f}% · 이자보상배율 {v:.1f}배")
         z["evidence"]["interest_coverage"] = v
     # Growth: operating profit against two years earlier, in place of net profit growth.
-    # One basis for everyone, so an issuer without that filing year stays missing.
+    # An issuer too young for it uses its one-year operating growth, at most half the
+    # points: that growth already has a slot of its own.
     trend = {t: f["op_trend_2y"] for t, f in facts.items() if t in base and finite(f.get("op_trend_2y"))}
     if len(trend) >= 20:
         for t, d in base.items():
@@ -173,6 +175,10 @@ def apply(rows, facts, history, stamp):
                 put(z, "net_growth", percentile(trend[t], list(trend.values())), trend[t], None, "OpenDART receipt " + facts[t]["receipt"])
             else:
                 z.update(points=None, value=None, evidence=None, source_ref=None, policy_zero=False, policy_points=None, status="2년 전 영업이익 없음")
+                o = d["op_growth"]
+                if scored(o) and finite(value(o)):
+                    z["evidence"] = {k: x for k, x in o["evidence"].items() if k in ("asof", "date", "available_on", "receipt")}
+                    put(z, "net_growth", SHORT_HISTORY_CAP * o["points"] / o["weight"], value(o), "2년 전 영업이익 없음: 1년 영업이익 성장률로 대신하고 배점의 절반까지만 반영", o.get("source_ref"), "op_growth_one_year")
     # Valuation gaps.
     group = lambda t: row[t]["financial_model"] in FINANCIAL
     for t, d in base.items():
@@ -257,6 +263,7 @@ def main():
     new = {r["ticker"]: r for r in out}
     log = {"scoring_version": VERSION, "changed": changed, "interest_coverage": sum("interest_coverage" in f for f in facts.values()),
            "filings": len(facts), "loss_makers": sum(bool(f.get("loss")) for f in facts.values()), "zero_and_full_share_pct": ends,
+           "one_year_profit_growth": [r["name"] for r in out if r["base"]["detail"]["net_growth"].get("alternative_metric") == "op_growth_one_year"],
            "no_two_year_profit": [r["name"] for r in out if not finite(r["base"]["detail"]["net_growth"].get("points"))],
            "valuation_filled": [[r["name"], k, new[r["ticker"]]["base"]["detail"][k]["evidence"]["note"]] for r in rows for k in ("earnings_value", "book_value") if not finite(r["base"]["detail"][k].get("points")) and finite(new[r["ticker"]]["base"]["detail"][k].get("points"))]}
     for f in ("base", "leading"):

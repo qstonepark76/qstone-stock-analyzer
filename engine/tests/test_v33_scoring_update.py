@@ -56,7 +56,13 @@ class ScoringUpdate(unittest.TestCase):
 
     def test_two_year_trend_replaces_net_growth(self):
         self.assertEqual(self.slot(9, "net_growth")["value"], 18)
-        self.assertIsNone(self.slot(2, "net_growth")["points"])
+        z, o = self.slot(2, "net_growth"), self.slot(2, "op_growth")
+        self.assertEqual(z["alternative_metric"], "op_growth_one_year")
+        self.assertAlmostEqual(z["points"] / z["weight"], o["points"] / o["weight"] / 2)
+        rows = [make(n) for n in range(1, 31)]
+        rows[2] = make(3, op_growth=None)
+        z = apply(rows, self.facts, self.history, "2026-12-21")[0][2]["base"]["detail"]["net_growth"]
+        self.assertIsNone(z["points"])
         self.assertGreater(self.slot(29, "net_growth")["points"], self.slot(9, "net_growth")["points"])
 
     def test_loss_maker_gets_at_most_half(self):
