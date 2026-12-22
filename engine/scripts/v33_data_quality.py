@@ -59,11 +59,12 @@ def inspect(new, chart, old=None, titles=None):
     lost = [r["ticker"] for r in new["records"] if str(r.get("industry_code") or "").startswith("QSP_UNCLASSIFIED")]
     if lost:
         warn("sector", "섹터를 찾지 못해 미분류로 표시: " + ", ".join(names[t] for t in lost), lost)
-    if old:
+    if old and old.get("scoring_version") == new.get("scoring_version"):  # a rule change moves every score
         for f, title in (("base", "기본평가"), ("leading", "상승 선행")):
             a, b = ([r["scores"][f] for r in d["records"] if r["scores"].get(f) is not None] for d in (old, new))
             if a and b and abs(mean(b) - mean(a)) >= SCORE_SHIFT:
                 warn("score_shift", f"{title} 전체 평균이 하루 만에 {mean(a):.1f}점에서 {mean(b):.1f}점으로 바뀌었습니다.")
+    if old:
         ids = {r["ticker"] for r in old["records"]}
         added = [t for t in names if t not in ids]
         if len(added) > 10:

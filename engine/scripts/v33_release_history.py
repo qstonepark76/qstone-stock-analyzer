@@ -12,6 +12,7 @@ def main():
     ranks={k:{x["ticker"]:x["rank"] for x in items} for k,items in d["top"].items()}
     ranks.update({"sector:"+k:{x["ticker"]:x["sector_rank"] for x in g["top5"]} for k,g in d["sectors"].items()})
     s={"date":stamp,"rows":rows,"ranks":ranks,"model":"v3.3-design05-engine-1","source":d["validation"]["source_sha256"],"official_publication":False if not d.get("production_published") else True}
+    if d.get("scoring_version"):s["scoring_version"]=d["scoring_version"]
     history=json.loads(a.out.read_text()) if a.out.exists() else {"schema":"qstone-v33-evaluation-history-1","snapshots":[]}
     by={x["date"]:x for x in history["snapshots"]};prev=by.get(stamp)
     if prev and prev!=s:raise ValueError("same-date evaluation archive conflict; retain immutable previous snapshot")

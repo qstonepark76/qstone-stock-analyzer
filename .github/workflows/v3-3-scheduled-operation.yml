@@ -579,6 +579,8 @@ jobs:
     - name: Score target upside from published reports where no consensus exists
       run: |
         python -u scripts/v33_report_upside.py
+    - name: Apply the current scoring rules to the collected observations
+      run: python -u scripts/v33_scoring_update.py
     - name: Check newest confirmed market session separately from score ledger
       env:
         KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}

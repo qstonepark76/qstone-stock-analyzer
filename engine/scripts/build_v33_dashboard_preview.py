@@ -8,7 +8,7 @@ def read(p):return json.loads(Path(p).read_text(encoding="utf-8"))
 def finite(x):return isinstance(x,(int,float)) and not isinstance(x,bool) and math.isfinite(x)
 def compact(z):
     e=z.get("evidence") or {}
-    return {"factor":z["factor"],"weight":z["weight"],"points":z.get("points"),"policy_zero":bool(z.get("policy_zero")),"alternative":z.get("alternative_metric"),"status":z.get("status"),"source":z.get("source_ref"),"date":e.get("date") or e.get("asof") or z.get("snapshot_date"),"value":e.get("value") if finite(e.get("value")) else None}
+    return {"factor":z["factor"],"weight":z["weight"],"points":z.get("points"),"policy_zero":bool(z.get("policy_zero")),"alternative":z.get("alternative_metric"),"status":z.get("status"),"source":z.get("source_ref"),"date":e.get("date") or e.get("asof") or z.get("snapshot_date"),"value":e.get("value") if finite(e.get("value")) else None,"policy_points":z.get("policy_points"),"note":e.get("note")}
 def broker_display(r):
     d=r["base"]["detail"]
     up=d["upside"];rating=d["rating"];u=up.get("evidence") or {};v=rating.get("evidence") or {}

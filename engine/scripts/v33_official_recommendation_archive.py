@@ -75,6 +75,8 @@ def build_snapshot(dashboard, published_at):
         "source_ledger_sha256": ledger_hash,
         "strategies": strategies,
     }
+    if dashboard.get("scoring_version"):
+        snapshot["scoring_version"] = dashboard["scoring_version"]
     validate(snapshot)
     return snapshot
 
