@@ -47,7 +47,9 @@ def inspect(new, chart, old=None, titles=None):
     for t, row in chart["records"].items():
         s = (row.get("price") or {}).get("series") or []
         for a, b in zip(s, s[1:]):
-            if a["close"] > 0 and abs(b["close"] / a["close"] - 1) * 100 > DAILY_LIMIT:
+            later = [x["close"] for x in s if x["date"] >= b["date"]]
+            idle = len(later) >= 5 and len(set(later)) == 1  # suspended since; already marked on the screen
+            if a["close"] > 0 and abs(b["close"] / a["close"] - 1) * 100 > DAILY_LIMIT and not idle:
                 warn("price_jump", f"{names.get(t, t)} 수정주가가 {a['date']} {a['close']:,.0f}원에서 "
                      f"{b['date']} {b['close']:,.0f}원으로 가격제한폭을 넘게 변했습니다.", [t])
                 break

@@ -88,6 +88,10 @@ class Quality(unittest.TestCase):
         kinds = [w["kind"] for w in quality.inspect(self.board(None), self.chart(3530, 18360, 18360), self.board())]
         self.assertEqual(sorted(kinds), ["empty_item", "price_jump"])
 
+    def test_suspended_after_the_step_is_not_repeated_every_day(self):
+        self.assertEqual(quality.inspect(self.board(day="2026-12-25"), self.chart(3530, *[18360] * 5), self.board()), [])
+        self.assertEqual(len(quality.inspect(self.board(day="2026-12-26"), self.chart(3530, *[18360] * 5, 18500), self.board())), 1)
+
 
 class Health(unittest.TestCase):
     now = datetime(2026, 12, 23, 15, 40, tzinfo=timezone(timedelta(hours=9)))

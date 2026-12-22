@@ -34,6 +34,11 @@ def flow_metrics(rows,days):
         result["joint_buy"]=min(result["foreign_5d"],result["institution_5d"])
     return {k:v for k,v in result.items() if v is not None}
 
+def continuous(closes,limit=.31):
+    """KRX moves at most 30% a day. A larger step is a capital change the provider has
+    not adjusted, so a return measured across it is not a price return."""
+    return all(abs(b/a-1)<=limit for a,b in zip(closes,closes[1:]))
+
 def price_metrics(rows,days,raw_close,index,direct=False):
     # Direct KIS mode accepts the adjusted-price API without KRX value comparison.
     if not days or days[-1] not in rows or not finite(rows[days[-1]][0]) or rows[days[-1]][0]<=0:return {}
@@ -41,7 +46,8 @@ def price_metrics(rows,days,raw_close,index,direct=False):
     def window(n):
         ds=days[-n:]
         if len(ds)!=n or any(d not in rows or rows[d][0]<=0 for d in ds):return []
-        return [rows[d][0] for d in ds]
+        closes=[rows[d][0] for d in ds]
+        return closes if continuous(closes) else []
     out={}
     for n in (5,20,60):
         p=window(n+1)

@@ -16,6 +16,13 @@ class PriceWindow(unittest.TestCase):
     def test_unchanged_history_and_failed_request(self):
         self.assertEqual(m.merge_adjusted_prices({"1":(10.,)},{"1":(10.,),"2":(11.,)}),({"1":(10.,),"2":(11.,)},False))
         self.assertEqual(m.merge_adjusted_prices({"1":(10.,)},{}),({"1":(10.,)},False))
+    def test_no_return_is_measured_across_an_unadjusted_step(self):
+        days=[f"{i:02d}" for i in range(61)]
+        rows={d:(3530. if i<30 else 18360.+i,) for i,d in enumerate(days)}
+        out=m.price_metrics(rows,days,None,{},direct=True)
+        self.assertNotIn("momentum_60d",out);self.assertIn("momentum_20d",out)
+        limit={d:(100.*1.3**(i>30),) for i,d in enumerate(days)}
+        self.assertAlmostEqual(m.price_metrics(limit,days,None,{},direct=True)["momentum_60d"],30)
     def test_suspension_requires_observed_zero_volume(self):
         days=list("123456");flow={d:(0,0,0) for d in days}
         self.assertTrue(m.no_recent_trading(flow,days))
