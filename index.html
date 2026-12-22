@@ -58,7 +58,7 @@ main{max-width:1580px;padding-top:12px}.head h1{font-size:28px}.primary-tabs{gri
 <details class="warning" id="qualityNotice" hidden><summary></summary><ul style="margin:6px 0 0;padding-left:18px"></ul></details><div class="warning" id="integratedNotice">평가 엔진의 공식 산출 원장을 직접 연결합니다. 독립 검증과 정책 인정은 구분되며, 정식 배포 전 검토용입니다.</div>
 <section class="panel main-panel"><div class="title"><h2>종목 스크리닝</h2><span class="badge" id="loadState">검증 원장 연결 대기</span></div>
 <div id="tabs" class="strategy-nav"><div class="nav-label">핵심 평가전략</div><div class="tabs primary-tabs" id="primaryTabs"></div><div class="nav-label">세부 평가전략</div><div class="tabs secondary-tabs" id="secondaryTabs"></div></div><div class="filters"><input id="search" type="search" placeholder="종목명 또는 종목코드" aria-label="종목 검색"><select id="sector" aria-label="섹터"><option value="">전체 섹터</option></select><select id="coverageFilter" aria-label="충족률 필터"><option value="all">모든 충족률</option><option value="complete">선택 모델 100% 충족</option><option value="missing">선택 모델 미충족</option></select><label class="file">검증 JSON 불러오기 <input id="file" type="file" accept=".json,application/json"></label></div>
-<p class="muted" id="screenNote">평가 엔진에서 산출한 순위를 표시합니다.</p><p class="muted" id="coverageRule" style="font-size:12px;margin:2px 0"></p><div class="history-status" id="historyStatus" aria-live="polite">순위·점수 비교 기준일 확인 중</div><div class="tablewrap"><table><thead><tr><th>순위<br><small>변동</small></th><th>종목</th><th>섹터</th><th>평가 기준 종가</th><th>등락률</th><th>시가총액</th><th data-score="base">기본평가</th><th data-score="leading">상승선행</th><th data-score="combined">종합평가</th><th id="rankScore">선택 전략</th><th>목표가 상승여력¹</th><th>등급</th></tr></thead><tbody id="stocks"><tr><td colspan="12" class="empty">검증 JSON을 연결하면 종목별 상세자료를 조회할 수 있습니다.</td></tr></tbody></table></div><p class="section-summary">¹ 목표가 상승여력은 평가점수에 실제로 반영된 값입니다. 반영값이 없으면 최근 공개 리포트의 평균 목표가를 평가 기준일 종가와 비교해 "참고 · 점수 미반영"으로 표시합니다. 등급은 평가 엔진 결과를 그대로 표시합니다. 세부 전략·섹터에서는 기본평가 등급입니다.</p></section>
+<p class="muted" id="screenNote">평가 엔진에서 산출한 순위를 표시합니다.</p><p class="muted" id="coverageRule" style="font-size:12px;margin:2px 0"></p><div class="history-status" id="historyStatus" aria-live="polite">순위·점수 비교 기준일 확인 중</div><div class="tablewrap"><table><thead><tr><th>순위<br><small>변동</small></th><th>종목</th><th>섹터</th><th>평가 기준 종가</th><th>등락률</th><th>시가총액</th><th data-score="base">기본평가</th><th data-score="leading">상승선행</th><th data-score="combined">종합평가</th><th id="rankScore">선택 전략</th><th>목표가 상승여력¹</th><th>등급</th></tr></thead><tbody id="stocks"><tr><td colspan="12" class="empty">검증 JSON을 연결하면 종목별 상세자료를 조회할 수 있습니다.</td></tr></tbody></table></div><p class="section-summary">¹ 목표가 상승여력은 평가점수에 실제로 반영된 값입니다. 반영값이 없으면 최근 90일 공개 리포트의 평균 목표가를 평가 기준일 종가와 비교해 "참고 · 점수 미반영"으로 표시합니다. 등급은 평가 엔진 결과를 그대로 표시합니다. 세부 전략·섹터에서는 기본평가 등급입니다.</p></section>
 <details class="panel sector-fold" id="sectorFold"><summary><span class="title"><h2>섹터별 투자 동향</h2><span class="badge">기본평가 점수 · 섹터 선택 시 TOP5</span></span><span class="sector-peek"><span id="sectorPeek"></span><span class="fold-label"></span></span></summary><div class="sector-grid" id="sectorCards"><p class="muted">검증 원장 연결 대기</p></div><p class="section-summary">평가 엔진에서 순위가 산출된 기업의 평균 기본평가 점수와 등락률을 구분하여 표시합니다. 섹터가 확인되지 않은 종목은 제외합니다.</p></details>
 <section class="panel"><div class="title"><h2>추천 종목 성과 검증</h2><span class="badge">실전 성과 · 추천 개시 후 추적</span></div><div class="perf-empty"><div class="perf-legend"><span>● 기본</span><span>● 상승 선행</span><span>● 종합</span><span>● KOSPI</span></div><div class="chart-placeholder" id="perfChartStatus" aria-label="추천 성과 상태"><span>실제 추천 코호트의 성과 데이터 연결 대기</span></div><strong id="perfState">추천 이력 없음</strong><p id="perfNote">추천 발표 이후 최초 종가부터 추적합니다. 실제 추천 이력 및 수정주가가 확보된 구간만 표시하며 과거 백테스트는 출시 필수조건이 아닙니다.</p></div><div class="tablewrap"><table class="performance-table"><thead><tr><th>평가모델</th><th>1주</th><th>1개월</th><th>3개월</th><th>6개월</th><th>KOSPI 초과수익률</th><th>성공률</th></tr></thead><tbody id="performanceBody"></tbody></table></div><div class="perfnote">추천일 기준 순위와 기준주가를 변경 불가 이력으로 저장합니다. 성과는 관측 가능한 종가 기준 가격수익률이며 배당·거래비용 및 실제 체결수익률과 구분합니다. 미성숙 구간·상장폐지·거래정지·미확보 가격은 0으로 대체하지 않습니다.</div></section>
 <section class="panel compact-factors"><div class="title"><h2>평가 배점 및 자료 충족률</h2><span class="badge">기본 100점 · 선행 100점 · 종합 60:40</span></div><div class="split"><div><h3>기본평가</h3><div id="baseFactors"></div></div><div><h3>상승 선행지수</h3><div id="leadingFactors"></div></div></div><div class="legend"><span><i class="dot"></i>실제 자료 기반 충족률 (대체지표 포함)</span><span>정책 포함 모드에서도 아래 영역별 막대는 실제 충족률 기준</span></div></section>
@@ -180,7 +180,8 @@ function scoreCharts(r){const p=el("section",undefined,"panel");p.append(el("h3"
 // Display-only source reuse. No changes to scores, weights or ranks.
 function resolveBrokerDisplay(r){
   const direct=r._originalBroker||(r._originalBroker=r.broker||{}),history=r.broker_reports||{},detail=r.base?.detail||{};
-  const rows=[...(history.target_observations||[]),...(history.reports||[])];
+  const base=Date.parse(r.price_date+"T00:00:00Z"),recent=x=>{const age=(base-Date.parse(String(x.published_at||"").slice(0,10)+"T00:00:00Z"))/86400000;return age>=0&&age<=90};
+  const rows=[...(history.target_observations||[]),...(history.reports||[])].filter(recent);
   const ratings={"강력매도":1,"매도":2,"비중축소":2,"중립":3,"보유":3,"매수":4,"비중확대":4,"강력매수":5};
   const pos=x=>valid(x)&&x>0;
   const latest=(test)=>{const m=new Map();for(const x of rows){if(!test(x))continue;const k=String(x.broker||"").trim().toLowerCase();if(!k)continue;const old=m.get(k);if(!old||String(x.published_at||"")>String(old.published_at||""))m.set(k,x)}return [...m.values()]};
@@ -189,7 +190,7 @@ function resolveBrokerDisplay(r){
   const dr=direct.rating,du=direct.target,rs=detail.rating||{},us=detail.upside||{},close=pos(r.close)?r.close:null;
   let rating=null,target=null;
   if(dr&&valid(dr.value)&&dr.value>=1&&dr.value<=5){rating={...dr,scale:"published_1_5",label:"네이버증권 공개 컨센서스",source:dr.source||"공개 컨센서스"}}
-  else {const v=latest(x=>Object.hasOwn(ratings,x.rating));if(v.length)rating={value:avg(v.map(x=>ratings[x.rating])),scale:"report_1_5",label:"네이버 리포트 의견 평균 · 5단계 환산",count:v.length,date:dates(v),source:"네이버증권 공개 리포트"};
+  else {const v=latest(x=>Object.hasOwn(ratings,x.rating));if(v.length)rating={value:avg(v.map(x=>ratings[x.rating])),scale:"report_1_5",label:"최근 90일 리포트 의견 평균 · 5단계 환산",count:v.length,date:dates(v),source:"네이버증권 공개 리포트"};
     else if(!rs.policy_zero&&valid(rs.value)&&rs.value>=0&&rs.value<=3){rating={value:rs.value,scale:"source_0_3",label:"기존 리포트 의견지수 · 원천 0~3 척도",date:rs.date||null,source:rs.source||"기존 공개 리포트"}}}
   let reportTarget=null;
   const scored=!us.policy_zero&&valid(us.value);
@@ -197,7 +198,7 @@ function resolveBrokerDisplay(r){
   if(reps.length&&close){const t=avg(reps.map(x=>x.target_price));reportTarget={target:t,close,upside_pct:100*(t/close-1),date:dates(reps),count:reps.length}}
   if(scored){target={upside_pct:us.value,date:us.date||null,source:us.source||"외부 자료",label:"평가점수에 반영된 상승여력",close:null,target:null}}
   else if(du&&pos(du.target)&&valid(du.upside_pct)){target={...du,label:"네이버증권 공개 목표주가",source:du.source||"공개 목표주가"}}
-  else {const v=latest(x=>pos(x.target_price));if(v.length&&close){const t=avg(v.map(x=>x.target_price));target={target:t,close,upside_pct:100*(t/close-1),date:dates(v),price_date:r.price_date,source:"네이버증권 공개 리포트",label:"최근 증권사별 목표주가 평균",count:v.length}}
+  else {const v=latest(x=>pos(x.target_price));if(v.length&&close){const t=avg(v.map(x=>x.target_price));target={target:t,close,upside_pct:100*(t/close-1),date:dates(v),price_date:r.price_date,source:"네이버증권 공개 리포트",label:"최근 90일 증권사별 목표주가 평균",count:v.length}}
   }
   if(target&&!scored)target.unscored=true;
   r.broker={...(rating?{rating}:{}),...(target?{target}:{}),...(reportTarget?{reportTarget}:{})};
@@ -229,7 +230,7 @@ function brokerPanel(r){
     b.append(el("small",u.label+(u.count?" · "+u.count+"개 증권사":"")+" · "+stamp(u.date),"broker-note"));
     if(u.unscored)b.append(el("small","참고값 · 평가점수에는 반영되지 않음","broker-note"));
     const q=r.broker.reportTarget;
-    if(q&&!u.unscored){const max=Math.max(q.target,q.close);b.append(el("div","참고 · 최근 공개 리포트 평균 "+signed(q.upside_pct),"label"),barRow("기준일 종가",q.close,max,true),barRow("평균 목표가",q.target,max,true),el("small",q.count+"개 증권사 · "+q.date+" · 집계 범위가 달라 위 수치와 다를 수 있음","broker-note"));}
+    if(q&&!u.unscored){const max=Math.max(q.target,q.close);b.append(el("div","참고 · 최근 90일 리포트 단순 평균 "+signed(q.upside_pct),"label"),barRow("기준일 종가",q.close,max,true),barRow("평균 목표가",q.target,max,true),el("small",q.count+"개 증권사 · "+q.date+" · 채점은 최근 목표가에 비중을 더 두므로 위 수치와 다를 수 있음","broker-note"));}
     if(u.price_date)b.append(el("small","비교 종가 기준: "+u.price_date,"broker-note"));
   }else b.append(el("div","—","number"),el("small","공개 목표주가·상승여력 미확보"));
   grid.append(a,b);p.append(grid);
