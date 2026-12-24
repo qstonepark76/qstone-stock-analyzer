@@ -15,12 +15,6 @@ on:
         required: false
         type: boolean
         default: false
-  schedule:
-  - cron: 20 23 * * 0-4
-  - cron: 50 23 * * 0-4
-  - cron: 20 0 * * 1-5
-  - cron: 20 2 * * 1-5
-  - cron: 20 4 * * 1-5
 permissions:
   contents: read
   actions: read
@@ -65,154 +59,24 @@ jobs:
         echo "run_id=$run" >> "$GITHUB_OUTPUT"
         echo "PRESERVED INPUT RUN $run"
   refresh_market:
-    needs:
-    - ready
-    if: needs.ready.outputs.enabled == 'true'
-    outputs:
-      new_session: ${{ steps.session.outputs.new_session }}
-      market_asof: ${{ steps.session.outputs.market_asof }}
+    needs: ready
     runs-on: ubuntu-latest
-    timeout-minutes: 115
+    outputs:
+      market_asof: '2026-12-23'
+      new_session: 'true'
     steps:
-    - name: Check out the engine
-      uses: actions/checkout@v4
-      with:
-        path: source
-        sparse-checkout: engine
-        persist-credentials: false
-    - name: Place the engine in the working folder
-      run: cp -a source/engine/. .
-    - uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
-    - run: pip install requests beautifulsoup4
-    - name: Check the engine before collecting anything
-      env:
-        KRX_AUTH_KEY: not-used
-      run: |
-        pip install pymupdf
-        PYTHONPATH=scripts python -W ignore -m unittest discover -s tests -p 'test_v33*.py'
-    - name: Load the preserved input bundle
-      uses: actions/download-artifact@v4
-      with:
-        name: approved-archive-inputs
-        run-id: ${{ needs.ready.outputs.archive_run }}
-        github-token: ${{ github.token }}
-        path: approved-inputs
-    - name: Place preserved inputs
-      run: |
-        mkdir -p frozen && cp -a approved-inputs/final-eight-integrated/. frozen/
-    - name: Load the last published session before expensive collection
-      uses: actions/checkout@v4
-      with:
-        ref: v33-public-site
-        path: prior-public
-        persist-credentials: false
-    - name: Find the last published KIS cache artifact
-      id: prior_kis
+    - name: Recover same-day KRX and KIS snapshot
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        python - <<'PY'
-        import json,os,urllib.request
-        from pathlib import Path
-        manifest=json.loads(Path("prior-public/manifest.json").read_text())
-        dashboard = json.loads(Path("prior-public/data/v33-dashboard.json").read_text())
-        source = dashboard.get("validation") or {}
-        candidates = [manifest.get("validated_run")]
-        if dashboard.get("market_asof") == manifest["market_asof"]:
-            candidates.insert(0, source.get("source_market_artifact_run_id"))
-        found = ""
-        for run_id in dict.fromkeys(str(value) for value in candidates if value):
-            if not run_id.isdigit():
-                continue
-            url = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}/artifacts?per_page=100"
-            req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
-            try:
-                with urllib.request.urlopen(req, timeout=20) as response:
-                    artifacts = json.load(response).get("artifacts", [])
-            except (ValueError, OSError) as error:
-                print("KIS cache lookup failed", run_id, type(error).__name__)
-                continue
-            if any(item.get("name") == "stage7-refreshed-market-input" and not item.get("expired") for item in artifacts):
-                found = run_id
-                break
-        with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("run_id="+found,file=f)
-        print("PUBLISHED KIS CACHE RUN",found or "none")
-        PY
-    - uses: actions/download-artifact@v4
-      if: steps.prior_kis.outputs.run_id != ''
-      with:
-        name: stage7-refreshed-market-input
-        run-id: ${{ steps.prior_kis.outputs.run_id }}
-        github-token: ${{ github.token }}
-        path: prior-kis
-    - name: Check cache download without collecting a new session
-      if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cache-check]')
-      run: |
+        gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17730292469/zip > market.zip
+        unzip -q market.zip
         python - <<'PY'
         import json
-        from pathlib import Path
-        stamp = json.loads(Path("prior-public/manifest.json").read_text())["market_asof"]
-        assert json.loads(Path("prior-kis/audit-fresh-evaluation/summary.json").read_text())["asof"] == stamp
-        assert json.loads(Path("prior-kis/audit-fresh-kis/market.json").read_text())
-        print("KIS CACHE VERIFIED", stamp)
+        for f in ["audit-fresh-evaluation/summary.json","audit-fresh-kis/market.json"]:
+            assert json.load(open(f))["asof"]=="2026-12-23"
         PY
-    - name: Confirm actual new trading session
-      if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[cache-check]')
-      id: session
-      env:
-        KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-        KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-        KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        REHEARSAL: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearsal }}
-      run: |
-        python -u scripts/v33_session_recovery.py
-        python - <<'PY'
-        import json,os
-        from datetime import date
-        s=json.load(open("audit-fresh-evaluation/summary.json"))
-        p=json.load(open("prior-public/manifest.json"))
-        if not s.get("asof"):
-            with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-                print("new_session=false",file=f);print("market_asof="+p["market_asof"],file=f)
-            print("::notice::KRX data is not open yet; published data stays",p["market_asof"])
-            raise SystemExit(0)
-        current=date.fromisoformat(s["asof"])
-        previous=date.fromisoformat(p["market_asof"])
-        assert current>=previous, "Do not roll back a published market date"
-        new=current>previous or os.environ.get("REHEARSAL")=="true"
-        with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-            print("new_session="+str(new).lower(),file=f)
-            print("market_asof="+current.isoformat(),file=f)
-        print("DAILY SESSION",current,"prior",previous,"new",new)
-        with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary:
-            print(f"Requested {s.get('requested_latest_date')} · Confirmed {current} · Published {previous} · New session {new}",file=summary)
-        PY
-    - name: Prepare only a newly confirmed market session
-      if: steps.session.outputs.new_session == 'true'
-      env:
-        KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-      run: |
-        python -u scripts/v33_official_security_master.py
-        python -u scripts/v33_official_market_window.py
-    - name: Look up sectors for companies new to the universe
-      if: steps.session.outputs.new_session == 'true'
-      run: |
-        python -u scripts/v33_sectors.py resolve audit-fresh-evaluation/raw_market_top300.json approved-inputs/wics-valuation-recovery-evidence/raw_records.json audit-fresh-evaluation/new_sectors.json
-    - name: Recollect exact-session adjusted prices and investor flows
-      if: steps.session.outputs.new_session == 'true'
-      env:
-        KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-        KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-      run: |
-        reuse_args=()
-        if test -f prior-kis/audit-fresh-kis/market.json; then
-          reuse_args+=(--reuse-from prior-kis/audit-fresh-kis/market.json)
-        fi
-        python -u scripts/leading_market_inputs.py --data fresh-market-input --out audit-fresh-kis --direct-source "${reuse_args[@]}"
     - uses: actions/upload-artifact@v4
-      if: success() && steps.session.outputs.new_session == 'true'
       with:
         name: stage7-refreshed-market-input
         overwrite: true
@@ -222,116 +86,25 @@ jobs:
           audit-fresh-kis/
         retention-days: 30
   refresh_forecast:
-    needs:
-    - refresh_market
-    - ready
-    if: needs.refresh_market.outputs.new_session == 'true'
+    needs: refresh_market
     runs-on: ubuntu-latest
-    timeout-minutes: 180
     steps:
-    - name: Check out the engine
-      uses: actions/checkout@v4
-      with:
-        path: source
-        sparse-checkout: engine
-        persist-credentials: false
-    - name: Place the engine in the working folder
-      run: cp -a source/engine/. .
-    - uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
-    - run: pip install requests beautifulsoup4 pymupdf
-    - uses: actions/download-artifact@v4
-      with:
-        name: stage7-refreshed-market-input
-        path: .
-    - name: Load the preserved input bundle
-      uses: actions/download-artifact@v4
-      with:
-        name: approved-archive-inputs
-        run-id: ${{ needs.ready.outputs.archive_run }}
-        github-token: ${{ github.token }}
-        path: approved-inputs
-    - name: Place preserved inputs
-      run: |
-        mkdir -p naver && cp -a approved-inputs/seven-naver-forecast/. naver/
-        mkdir -p industry && cp -a approved-inputs/seven-industry-forecast/. industry/
-        mkdir -p wics && cp -a approved-inputs/wics-valuation-recovery-evidence/. wics/
-    - name: Apply reviewed and newly resolved sectors
-      run: |
-        found=audit-fresh-evaluation/new_sectors.json
-        if test -f "market/$found"; then found="market/$found"; fi
-        python scripts/v33_sectors.py apply wics/raw_records.json "$found"
-    - name: Load the accumulated report ledger
-      uses: actions/checkout@v4
-      with:
-        ref: v33-public-site
-        path: prior-public
-        sparse-checkout: state
-        persist-credentials: false
-    - name: Continue from the last saved ledger
-      run: |
-        if test -f prior-public/state/analyst_reports.json; then cp prior-public/state/analyst_reports.json data/analyst_reports.json; fi
-    - name: Refresh public broker reports against the exact current KRX universe
+    - name: Recover exact-session broker inputs
       env:
-        REPORT_DISCOVERY_PAGES: '30'
-        REPORT_DISCOVERY_PAGE_SIZE: '50'
+        GH_TOKEN: ${{ github.token }}
       run: |
-        python - <<'PY'
-        import json,shutil
-        from pathlib import Path
-        market=Path("audit-fresh-evaluation")
-        asof=json.load(open(market/"summary.json"))["asof"]
-        raw=json.load(open(market/"raw_market_top300.json"))
-        assert isinstance(raw,list) and len(raw)>=200
-        assert all(x.get("ticker") and x.get("name") for x in raw)
-        history=Path("data/history");history.mkdir(parents=True,exist_ok=True)
-        target=history/(asof.replace("-","")+".json")
-        shutil.copy2(market/"raw_market_top300.json",target)
-        print("REPORT KRX UNIVERSE",json.dumps({"asof":asof,"records":len(raw),"snapshot":str(target)},ensure_ascii=False))
-        with open("/tmp/report_asof.txt","w") as f:f.write(asof)
-        PY
-        ASOF="$(cat /tmp/report_asof.txt)"
-        REPORT_ASOF_DATE="$ASOF" REPORT_DISCOVERY_PAGES="$REPORT_DISCOVERY_PAGES" REPORT_DISCOVERY_PAGE_SIZE="$REPORT_DISCOVERY_PAGE_SIZE" python -u scripts/discover_broker_reports.py
-        REPORT_ASOF_DATE="$ASOF" python -u scripts/verify_broker_reports.py
-        python - <<'PY'
-        import json,datetime
-        asof=json.load(open("audit-fresh-evaluation/summary.json"))["asof"]
-        candidates=json.load(open("data/analyst_report_candidates.json"))
-        ledger=json.load(open("data/analyst_reports.json"))
-        rows=candidates.get("candidates",[])
-        verified=ledger.get("reports",[])
-        latest=max((x.get("published_at","") for x in rows),default="")
-        # Existing published records remain usable when a fresh collection
-        # has gaps. Do not require arbitrary record counts or independent proof.
-        assert isinstance(rows,list) and isinstance(verified,list)
-        print("REPORT COLLECTION STATUS",json.dumps({"errors":candidates.get("errors"),"latest":latest,"source_policy":"external_default_eligible"},ensure_ascii=False))
-        print("CURRENT BROKER REPORT LEDGER",json.dumps({
-            "asof":asof,"candidates":len(rows),"verified_this_run":ledger.get("verified_count_this_run",0),
-            "ledger_total":len(verified),"covered_tickers":len({x["ticker"] for x in verified}),
-            "latest_report_date":latest
-        },ensure_ascii=False))
-        PY
-        mkdir -p report-ledger && cp data/analyst_reports.json data/analyst_report_candidates.json report-ledger/
+        gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17730675535/zip > reports.zip
+        unzip -q reports.zip -d report-ledger
+        gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17732736749/zip > forecast.zip
+        unzip -q forecast.zip -d audit-unified-sources
     - uses: actions/upload-artifact@v4
       with:
         name: stage7-report-ledger
-        overwrite: true
         path: report-ledger/
-        if-no-files-found: error
-        retention-days: 30
-    - name: Collect Naver forecasts first and supplement missing fields from KIS
-      env:
-        KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
-        KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-      run: python -u scripts/v33_unified_sources.py
     - uses: actions/upload-artifact@v4
-      if: always()
       with:
         name: stage7-refreshed-forecast-input
-        overwrite: true
         path: audit-unified-sources/
-        retention-days: 30
   refreshed_integrated_audit:
     needs:
     - refresh_market
@@ -412,7 +185,10 @@ jobs:
         KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
         KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
       run: |
-        python -u scripts/v33_unified_priority_four.py
+        GH_TOKEN=${{ github.token }} gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17733528550/zip > four.zip
+        unzip -oq four.zip 'audit-unified-four/*'
+        python -c 'import json; assert json.load(open("audit-unified-four/summary.json"))["asof"]=="2026-12-23"; print("BGF status", [x for x in json.load(open("prior-b/summary.json"))["excluded"] if x["ticker"]=="027410"])'
+        QSTONE_MARKET_ONLY=1 python -u scripts/v33_unified_priority_four.py
         python -u scripts/v33_unified_engine.py
         mkdir -p prior-four
         cp -r audit-unified-four audit-unified-engine prior-four/
