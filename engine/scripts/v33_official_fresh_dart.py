@@ -67,6 +67,9 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         return None
     corp_name = company_info.get("corp_name")
     code = str(company_info.get("induty_code") or "").strip()
+    # KRX abbreviation and the Korean legal name in DART for BGF Holdings.
+    bgf_alias = (ticker == "027410" and _norm_issuer_name(market_name) == "bgf"
+                 and _norm_issuer_name(corp_name) == "비지에프")
     reviewed_korea_takeda_alias = (
         ticker == "025540"
         and _norm_issuer_name(market_name) == _norm_issuer_name("한국단자")
@@ -80,7 +83,7 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
         or not corp_name
         or (
             _norm_issuer_name(corp_name) != _norm_issuer_name(market_name)
-            and not reviewed_korea_takeda_alias
+            and not (reviewed_korea_takeda_alias or bgf_alias)
         )
         or not code.isdigit()
     ):
@@ -88,14 +91,14 @@ def resolve_direct_classification(ticker, corp, market_name, master_record, comp
     # User-reviewed issuer classification (2026-12-10): 003030 is steel.
     # Apply only after the exact listed common-stock and legal-entity checks above.
     reviewed_steel_issuer = ticker == "003030"
-    model = None if reviewed_steel_issuer else financial_model_for(ticker, code)
+    model = None if (reviewed_steel_issuer or bgf_alias) else financial_model_for(ticker, code)
     if model == "financial_unclassified":
         return None
     return {
         "financial_model": model,
         "industry_code": code,
         "industry_classification": "steel" if reviewed_steel_issuer else ("financial" if model else "general_company"),
-        "classification_basis": "user_reviewed_steel_sector" if reviewed_steel_issuer else ("KRX short-name/DART legal-name alias" if reviewed_korea_takeda_alias else "DART industry code"),
+        "classification_basis": "user_reviewed_steel_sector" if reviewed_steel_issuer else ("KRX short-name/DART legal-name alias" if (reviewed_korea_takeda_alias or bgf_alias) else "DART industry code"),
         "source": "DART company.json + KRX security master",
         "corp_code": corp,
         "retrieved_at": datetime.now(timezone(timedelta(hours=9))).isoformat(),
