@@ -92,6 +92,17 @@ class Quality(unittest.TestCase):
         self.assertEqual(quality.inspect(self.board(day="2026-12-25"), self.chart(3530, *[18360] * 5), self.board()), [])
         self.assertEqual(len(quality.inspect(self.board(day="2026-12-26"), self.chart(3530, *[18360] * 5, 18500), self.board())), 1)
 
+    def test_scored_close_must_match_the_chart_close(self):
+        board = self.board()
+        board["records"][0]["close"] = 130
+        self.assertEqual(quality.inspect(board, self.chart(100, 129, 130), self.board()), [])
+        board["records"][0]["close"] = 131
+        found = quality.inspect(board, self.chart(100, 129, 130), self.board())
+        self.assertEqual([(w["kind"], w["tickers"]) for w in found], [("close_mismatch", ["T0"])])
+        # An older bar is a different session, so only the stale price is reported.
+        found = quality.inspect(board, self.chart(100, 129), self.board())
+        self.assertEqual([w["kind"] for w in found], ["stale_price"])
+
 
 class Health(unittest.TestCase):
     now = datetime(2026, 12, 23, 15, 40, tzinfo=timezone(timedelta(hours=9)))
