@@ -12,7 +12,7 @@ from bs4 import BeautifulSoup
 from collect import get_krx_day,get_krx_kospi_day,normalize,txt,kis_access_token
 from final_leading_model import finite,curve
 from forecast_score_policy import forecast_fraction
-from leading_market_inputs import HOST as KIS_HOST,session_rows
+from leading_market_inputs import HOST as KIS_HOST,session_rows,regular_last_close
 from leading_kis_outlook_probe import opinion_inventory
 from leading_naver_ajax_contract import HOST,KST,embedded
 from leading_naver_direct_ajax_probe import defaults
@@ -203,6 +203,9 @@ def main():
             if headers is None:disabled=True
             return {}
         finally:time.sleep(.7)
+    # Same rule as the main price collection: newest session = KRX regular close.
+    official={r["ticker"]:r.get("close") for r in read("audit-fresh-evaluation/raw_market_all.json")}
+    previous={r["ticker"]:r.get("close") for r in read("fresh-market-input/history/"+days[-2]+".json")}
     cache={}
     def history(t,a,b,adjusted=True):
         sig=(t,a,b,adjusted)
@@ -212,7 +215,8 @@ def main():
         raw=z.get("output2") or []
         if isinstance(raw,dict):raw=[raw]
         allowed={str(x.get("stck_bsop_date","")) for x in raw if a<=str(x.get("stck_bsop_date",""))<=b}
-        vals=session_rows(raw,("stck_clpr",),allowed)
+        vals,replaced=regular_last_close(session_rows(raw,("stck_clpr",),allowed),days,official.get(t),previous.get(t))
+        if replaced:counts["regular_close_replacements"]+=1
         cache[sig]={d:v[0] for d,v in vals.items() if v[0]>0}
         return cache[sig]
     if calendar_ok and days[-21] in index and days[-1] in index:

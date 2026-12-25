@@ -72,6 +72,17 @@ def merge_adjusted_prices(cached,fresh):
     if any(cached[d]!=v for d,v in fresh.items() if d in cached):return dict(fresh),True
     return {**cached,**fresh},False
 
+def regular_last_close(prices,days,official,previous):
+    """KIS daily bars can still carry the after-market price for the newest session
+    when read before the next session opens (seen on the 2026-12-25 holiday).
+    Use the KRX regular close for that session, but only when the session before it
+    equals its unadjusted KRX close: otherwise the series was rebased by a capital
+    change and an unadjusted close must not be mixed in. Returns (prices, replaced)."""
+    if len(days)<2 or any(d not in prices for d in days[-2:]):return prices,False
+    if not all(finite(v) and v>0 for v in (official,previous)):return prices,False
+    if prices[days[-2]][0]!=previous or prices[days[-1]][0]==official:return prices,False
+    return {**prices,days[-1]:(float(official),)},True
+
 def no_recent_trading(flow,days,n=5):
     """True only when each of the last n sessions was observed with zero volume."""
     return len(days)>=n and all(d in flow and flow[d][2]==0 for d in days[-n:])
@@ -104,6 +115,7 @@ def main():
     if a.tickers_file:
         wanted=set(read(a.tickers_file));stocks=[r for r in stocks if r["ticker"] in wanted]
     volumes={d:{r["ticker"]:r.get("volume") for r in read(root/"history"/(d+".json"))} for d in days}
+    previous_close={r["ticker"]:r.get("close") for r in read(root/"history"/(days[-2]+".json"))}
     index={d:read(root/"index_history"/(d+".json")).get("close") for d in days if (root/"index_history"/(d+".json")).exists()}
     prior={}
     if a.reuse_from and a.reuse_from.exists():
@@ -122,7 +134,7 @@ def main():
             return ([rows] if isinstance(rows,dict) else rows),None
         except Exception as e:return [],type(e).__name__
         finally:time.sleep(.7)
-    results={};rebased=[];suspended=[];reused_prices=0;reused_flows=0;flow_bootstrap=0
+    results={};rebased=[];regular=[];suspended=[];reused_prices=0;reused_flows=0;flow_bootstrap=0
     for i,s in enumerate(stocks[:a.limit],1):
         t=s["ticker"];common={"FID_COND_MRKT_DIV_CODE":"J","FID_INPUT_ISCD":t}
         cached=prior.get(t,{})
@@ -172,7 +184,9 @@ def main():
         # refresh the whole window: past adjusted closes change on corporate actions.
         raw,e=call("inquire-daily-itemchartprice","FHKST03010100",dict(common,FID_INPUT_DATE_1=days[0],FID_INPUT_DATE_2=stamp,FID_PERIOD_DIV_CODE="D",FID_ORG_ADJ_PRC="0"))
         if e:errors.append(e)
-        prices,changed=merge_adjusted_prices(prices,session_rows(raw,("stck_clpr",),set(days)))
+        fresh_prices,replaced=regular_last_close(session_rows(raw,("stck_clpr",),set(days)),days,s.get("close"),previous_close.get(t))
+        if replaced:regular.append(t)
+        prices,changed=merge_adjusted_prices(prices,fresh_prices)
         if changed:rebased.append(t)
         pm=price_metrics(prices,days,s.get("close"),index,direct=a.direct_source)
         # A frozen quote is not a momentum, volatility or breakout observation.
@@ -184,7 +198,7 @@ def main():
     payload={"asof":asof,"basis":"KIS exact trading sessions; adjusted price FID_ORG_ADJ_PRC=0; KOSPI benchmark; direct source without cross-check" if a.direct_source else "KIS exact KRX sessions; adjusted price FID_ORG_ADJ_PRC=0; KRX close reconciliation; KOSPI benchmark","records":results}
     (a.out/"market.json").write_text(json.dumps(payload,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     keys={k for r in results.values() for k in [*r["flow"],*r["price"]]}
-    summary={"asof":asof,"count":len(results),"coverage":{k:sum(k in r["flow"] or k in r["price"] for r in results.values()) for k in sorted(keys)},"reused_price_rows":reused_prices,"reused_flow_rows":reused_flows,"flow_bootstrap_tickers":flow_bootstrap,"rebased_price_tickers":rebased,"suspended_tickers":suspended}
+    summary={"asof":asof,"count":len(results),"coverage":{k:sum(k in r["flow"] or k in r["price"] for r in results.values()) for k in sorted(keys)},"reused_price_rows":reused_prices,"reused_flow_rows":reused_flows,"flow_bootstrap_tickers":flow_bootstrap,"rebased_price_tickers":rebased,"regular_close_replacements":len(regular),"suspended_tickers":suspended}
     (a.out/"summary.json").write_text(json.dumps(summary,ensure_ascii=False),encoding="utf-8")
     print("LEADING MARKET SUMMARY",json.dumps(summary),flush=True)
 
