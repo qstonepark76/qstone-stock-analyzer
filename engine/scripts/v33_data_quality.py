@@ -12,6 +12,7 @@ from statistics import mean
 DAILY_LIMIT = 31.0      # KRX daily price limit is 30%
 COVERAGE_DROP = 20.0    # percentage points against the previous publication
 SCORE_SHIFT = 3.0
+CLOSE_GAP = 0.01        # percent; both sources quote the same session
 
 
 def read(p):
@@ -56,6 +57,20 @@ def inspect(new, chart, old=None, titles=None):
         else:
             if s and s[-1]["date"] != new["market_asof"].replace("-", ""):
                 warn("stale_price", f"{names.get(t, t)} 주가가 {s[-1]['date']}에 멈춰 있습니다.", [t])
+    # The scored close (KRX) and the chart close (KIS) describe the same session.
+    stamp = new["market_asof"].replace("-", "")
+    gaps = []
+    for r in new["records"]:
+        s = ((chart["records"].get(r["ticker"]) or {}).get("price") or {}).get("series") or []
+        if r.get("close") and s and s[-1]["date"] == stamp and s[-1]["close"] > 0:
+            gap = abs(r["close"] / s[-1]["close"] - 1) * 100
+            if gap > CLOSE_GAP:
+                gaps.append((gap, r["ticker"], r["close"], s[-1]["close"]))
+    if gaps:
+        gaps.sort(reverse=True)
+        sample = ", ".join(f"{names[t]} {a:,.0f}원/{b:,.0f}원" for _, t, a, b in gaps[:3])
+        warn("close_mismatch", f"{len(gaps)}개 종목의 평가 종가(KRX)와 차트 종가(KIS)가 다릅니다. "
+             f"최대 {gaps[0][0]:.2f}% 차이: {sample}", [x[1] for x in gaps])
     lost = [r["ticker"] for r in new["records"] if str(r.get("industry_code") or "").startswith("QSP_UNCLASSIFIED")]
     if lost:
         warn("sector", "섹터를 찾지 못해 미분류로 표시: " + ", ".join(names[t] for t in lost), lost)
