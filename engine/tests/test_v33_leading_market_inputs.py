@@ -23,6 +23,19 @@ class PriceWindow(unittest.TestCase):
         self.assertNotIn("momentum_60d",out);self.assertIn("momentum_20d",out)
         limit={d:(100.*1.3**(i>30),) for i,d in enumerate(days)}
         self.assertAlmostEqual(m.price_metrics(limit,days,None,{},direct=True)["momentum_60d"],30)
+    def test_after_market_price_is_replaced_by_the_regular_close(self):
+        # Samsung Electronics, 2026-12-24: KRX regular 183,700; KIS after-market 183,900.
+        days=["20261223","20261224"];kis={"20261223":(180800.,),"20261224":(183900.,)}
+        out,changed=m.regular_last_close(kis,days,183700.,180800.)
+        self.assertTrue(changed);self.assertEqual(out,{"20261223":(180800.,),"20261224":(183700.,)})
+        self.assertEqual(kis["20261224"],(183900.,))
+        self.assertEqual(m.regular_last_close(out,days,183700.,180800.),(out,False))
+    def test_regular_close_never_enters_a_rebased_or_incomplete_series(self):
+        days=["20261223","20261224"]
+        split={"20261223":(36160.,),"20261224":(36780.,)}
+        self.assertEqual(m.regular_last_close(split,days,183700.,180800.),(split,False))
+        for prices,official,previous in (({"20261224":(5.,)},4.,3.),({"20261223":(3.,)},4.,3.),({"20261223":(3.,),"20261224":(5.,)},None,3.),({"20261223":(3.,),"20261224":(5.,)},4.,None),({},4.,3.)):
+            self.assertEqual(m.regular_last_close(prices,days,official,previous),(prices,False))
     def test_suspension_requires_observed_zero_volume(self):
         days=list("123456");flow={d:(0,0,0) for d in days}
         self.assertTrue(m.no_recent_trading(flow,days))
