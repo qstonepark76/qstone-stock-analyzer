@@ -1,0 +1,38 @@
+# Manual run of the last step of the daily operation: start the website build for the
+# data already published on v33-public-site. Use it to check SITE_DISPATCH_TOKEN.
+name: Q Stone Park v3.3 publish site now
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  publish_site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+    - name: Check out the engine
+      uses: actions/checkout@v4
+      with:
+        path: source
+        sparse-checkout: engine
+        persist-credentials: false
+    - name: Load the published manifest
+      uses: actions/checkout@v4
+      with:
+        ref: v33-public-site
+        path: public
+        sparse-checkout: manifest.json
+        sparse-checkout-cone-mode: false
+        persist-credentials: false
+    - name: Start the website build and wait for the live site
+      env:
+        SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+      run: python3 -u source/engine/scripts/v33_publish_site.py public/manifest.json site.txt
+    - name: Open or close the website alert
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        test -f site.txt || { echo "::error::SITE_DISPATCH_TOKEN is not available"; exit 1; }
+        python3 source/engine/scripts/v33_alert.py --title "[자동 점검] 사이트 즉시 반영 실패" --body-file site.txt
+        if test -s site.txt; then cat site.txt; exit 1; fi
