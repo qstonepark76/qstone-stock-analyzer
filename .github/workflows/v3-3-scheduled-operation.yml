@@ -1071,6 +1071,39 @@ jobs:
         git commit -m "Daily v3.3 evaluation update ${GITHUB_RUN_ID}"
         git push origin HEAD:refs/heads/v33-public-site
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.rehearsal) }}
+  publish_site:
+    # A failure here only delays the website; its own schedule remains as the fallback.
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
+    steps:
+    - name: Check out the engine
+      uses: actions/checkout@v4
+      with:
+        path: source
+        sparse-checkout: engine
+        persist-credentials: false
+    - name: Load the manifest that was just published
+      uses: actions/checkout@v4
+      with:
+        ref: v33-public-site
+        path: public
+        sparse-checkout: manifest.json
+        sparse-checkout-cone-mode: false
+        persist-credentials: false
+    - name: Start the website build and wait for the live site
+      env:
+        SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+      run: python3 -u source/engine/scripts/v33_publish_site.py public/manifest.json site.txt
+    - name: Open or close the website alert
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if test -f site.txt; then python3 source/engine/scripts/v33_alert.py --title "[자동 점검] 사이트 즉시 반영 실패" --body-file site.txt; fi
   alert:
     needs:
     - ready
