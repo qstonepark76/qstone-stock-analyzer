@@ -12,7 +12,7 @@ from v33_official_historical_inventory import securities,URLS
 KST=timezone(timedelta(hours=9))
 OUT=Path("audit-fresh-evaluation")
 def write(p,v):p.write_text(json.dumps(v,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf-8")
-from collect import kis_access_token
+from collect import kis_access_token,kis_request_with_retry
 import re
 
 def integer(value):
@@ -92,6 +92,26 @@ def alternate(session, d, counts):
     counts["missing_quotes"] += len(master) - len(rows)
     return rows if len(rows) == len(master) else {}
 
+_calendar={}
+def closed_days(start):
+    """{date: True if KRX is closed} from the KIS holiday calendar, about 24 days from
+    start. KIS asks for one call a day, so a run asks once, only when a weekday has no
+    data. An empty result means unknown, never closed."""
+    if start in _calendar:return _calendar[start]
+    out={}
+    try:
+        key,secret=os.environ["KIS_APP_KEY"],os.environ["KIS_APP_SECRET"]
+        headers={"authorization":"Bearer "+kis_access_token(key,secret),"appkey":key,"appsecret":secret,"tr_id":"CTCA0903R","custtype":"P"}
+        data=kis_request_with_retry("https://openapi.koreainvestment.com:9443/uapi/domestic-stock/v1/quotations/chk-holiday",
+            headers=headers,params={"BASS_DT":start.strftime("%Y%m%d"),"CTX_AREA_NK":"","CTX_AREA_FK":""}).json()
+        for row in data.get("output") or []:
+            if row.get("opnd_yn") in ("Y","N"):
+                out[datetime.strptime(row["bass_dt"],"%Y%m%d").date()]=row["opnd_yn"]=="N"
+        print("KIS HOLIDAY CALENDAR",data.get("msg_cd"),"closed weekdays",[d.isoformat() for d,c in sorted(out.items()) if c and d.weekday()<5],flush=True)
+    except Exception as exc:print("KIS HOLIDAY CALENDAR unavailable",type(exc).__name__,flush=True)
+    _calendar[start]=out
+    return out
+
 def collect_once():
     OUT.mkdir(exist_ok=True);now=datetime.now(KST);end=now.date()-timedelta(days=1)  # KRX opens a session on the next morning
     session=requests.Session();counts=Counter();chosen=None;rows={}
@@ -100,14 +120,14 @@ def collect_once():
         if d.weekday()>=5:continue
         minimum=os.getenv("QSTONE_MIN_SESSION","")
         if minimum and d.isoformat()<minimum:break
-        parts={}
+        parts={};blank=False
         for m in ("KOSPI",):
             url=URLS[m]
             for attempt in range(3):
                 try:
                     h=session.get(url,headers={"AUTH_KEY":KRX_KEY},params={"basDd":d.strftime("%Y%m%d")},timeout=(5,15),allow_redirects=False);counts[m+"_requests"]+=1
                     if h.status_code in (401,403,429):counts[m+"_HTTP_"+str(h.status_code)]+=1;break
-                    h.raise_for_status();raw=parse_rows(h.json());part=securities(raw or [],d,m)
+                    h.raise_for_status();raw=parse_rows(h.json());part=securities(raw or [],d,m);blank=not part
                     if len(part)>=300:parts[m]=part;break
                     counts[m+"_insufficient"]+=1
                 except (requests.RequestException,ValueError,TypeError):counts[m+"_error"]+=1
@@ -126,7 +146,14 @@ def collect_once():
                 except Exception as exc:
                     counts["alternate_"+type(exc).__name__]+=1
                 break
-        except Exception:counts["index_unavailable"]+=1;break
+        except Exception as exc:
+            counts["index_unavailable"]+=1
+            closed=closed_days(date.fromisoformat(minimum) if minimum else d).get(d)
+            # Without the calendar, only an older weekday that both KRX services answer
+            # with no rows, after the morning opening, is taken as a holiday.
+            if closed is None:closed=blank and isinstance(exc,RuntimeError) and d<end and now.hour>=12
+            if not closed:break
+            counts["market_holiday"]+=1
     result={"retrieved_at":datetime.now(KST).isoformat(),"requested_latest_date":end.isoformat(),"asof":chosen.isoformat() if chosen else None,"market_rows":len(rows),"counts":dict(counts),"official_ranking":False,"status":"raw_market_collected" if chosen else "market_missing","blocking":["current security type and exclusion rules","61-session adjusted prices and KIS flows","dated fundamental and broker observations","approved alternative and peer recompute"]}
     if chosen:
         top=sorted(rows.values(),key=lambda r:(-r["market_cap"],r["ticker"]))[:300]
